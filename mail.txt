@@ -1,0 +1,19 @@
+---------- Forwarded message ---------
+From: Reza Abdullah <bsse1335@iit.du.ac.bd>
+Date: Fri, Jan 16, 2026 at 10:24 PM
+Subject: research papers on wifi signal and AI
+To: Md. Rezaul Karim <rkarim@du.ac.bd>
+
+
+Heart Rate From WiFi -
+https://www.hackster.io/nickbild/measuring-heart-rate-using-wi-fi-e61743
+https://news.ucsc.edu/2025/09/pulse-fi-wifi-heart-rate/
+https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=11096342
+
+Elderly Monitoring using WiFi - 
+https://www.nature.com/articles/s41598-023-48860-5
+https://arxiv.org/pdf/2203.03980
+Person detection using wifi - 
+https://www.nature.com/articles/s41598-024-54077-x
+https://arxiv.org/pdf/2507.12869
+https://www.nature.com/articles/s41598-024-54077-x
