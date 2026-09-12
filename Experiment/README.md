@@ -1,4 +1,3 @@
-# Experiment.md
 # ESP32 WiFi CSI দিয়ে Human Presence / Movement Detection — Experiment Guide
 
 ## 1. Experiment-এর লক্ষ্য
