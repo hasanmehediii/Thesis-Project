@@ -1,5 +1,7 @@
 # ESP32 WiFi CSI দিয়ে Human Presence / Movement Detection — Experiment Guide
 
+> **ESP32-WROOM firmware:** এই repository-তে [transmitter, receiver এবং flash করার নির্দেশনা](esp32/README.md) যোগ করা হয়েছে। এই implementation ESP-IDF v5.4.2, nominal **50 packets/sec** এবং **460800 baud** ব্যবহার করে। নিচের general guide-এর 100 packets/sec ও 115200 baud example-এর পরিবর্তে এই firmware-এর settings অনুসরণ করবে।
+
 ## 1. Experiment-এর লক্ষ্য
 
 এই experiment-এর প্রথম লক্ষ্য **perfect accuracy পাওয়া নয়**। লক্ষ্য হলো পুরো end-to-end pipeline নিজে হাতে চালানো:
