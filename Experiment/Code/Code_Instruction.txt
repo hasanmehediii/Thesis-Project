@@ -1,0 +1,8 @@
+PS D:\Human-Detection-with-WiFi\Experiment\Code> py csi_visualizer.py --list-ports
+COM4: Silicon Labs CP210x USB to UART Bridge (COM4)
+
+PS D:\Human-Detection-with-WiFi\Experiment\Code> py csi_visualizer.py --port COM4 --label empty
+Connected to COM4. Receiver sketch should already be running.
+Saving every complete CSI_DATA record to D:\Human-Detection-with-WiFi\Experiment\Code\csi_recordings\csi_empty_20260923_140904.csv
+Close the graph window to stop logging safely.
+Saved 325 rows to D:\Human-Detection-with-WiFi\Experiment\Code\csi_recordings\csi_empty_20260923_140904.csv
