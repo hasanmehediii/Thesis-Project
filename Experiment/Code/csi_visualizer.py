@@ -161,7 +161,17 @@ def run_live(args):
     finished = threading.Event()
     stats = {'captured': 0, 'bad_lines': 0}
 
-    ser = serial.Serial(args.port, args.baud, timeout=.1)
+    try:
+        ser = serial.Serial(args.port, args.baud, timeout=.1)
+    except serial.SerialException as exc:
+        raise SystemExit(
+            f'Could not open serial port {args.port}: {exc}\n'
+            'If access is denied, another program may already be using the port.\n'
+            'Close Arduino Serial Monitor/Serial Plotter, other serial terminals, '
+            'and any other running csi_visualizer.py instance, then retry.\n'
+            'If it still fails, unplug and reconnect the receiver, run '
+            '--list-ports, and use the listed port.'
+        ) from None
     print(f'Connected to {args.port}. Receiver sketch should already be running.')
     print(f'Saving every complete CSI_DATA record to {output.resolve()}')
     print('Close the graph window to stop logging safely.')
