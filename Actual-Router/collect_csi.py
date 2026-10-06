@@ -1,10 +1,12 @@
 import serial
+import argparse
+from serial.tools import list_ports
 import csv
 import ast
 import time
 from pathlib import Path
 
-PORT = "COM3"
+PORT = "COM4"
 # Must match CONFIG_ESP_CONSOLE_UART_BAUDRATE in the ESP32 sdkconfig.
 BAUD_RATE = 921600
 DURATION = 60
@@ -45,7 +47,7 @@ def parse_csi(line):
         return None
 
 
-def collect(label, trial):
+def collect(label, trial, port=PORT):
     folder = Path("dataset") / label
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -66,7 +68,7 @@ def collect(label, trial):
     parse_failures = 0
     first_received_line = None
 
-    with serial.Serial(PORT, BAUD_RATE, timeout=1) as ser:
+    with serial.Serial(port, BAUD_RATE, timeout=1) as ser:
 
         time.sleep(1)
 
@@ -154,27 +156,59 @@ def collect(label, trial):
         print(f"Serial lines received: {serial_lines}")
         print(f"CSI_DATA lines seen : {csi_lines}")
         print(f"CSI parse failures  : {parse_failures}")
-        print(f"Port / baud         : {PORT} / {BAUD_RATE}")
+        print(f"Port / baud         : {port} / {BAUD_RATE}")
         if first_received_line:
             print(f"First serial line   : {first_received_line!r}")
         else:
             print("The ESP32 sent no serial data. Check the COM port, cable, and firmware.")
 
 
-label = input("Enter label (empty/person1/person2/etc): ").strip()
+def show_ports():
+    ports = sorted(list_ports.comports())
+    if not ports:
+        print("No serial ports found. Reconnect the ESP32 with a USB data cable.")
+    for port in ports:
+        print(f"  {port.device}: {port.description}")
+    return ports
 
-trial = 1
 
-while True:
-    collect(label, trial)
+def main():
+    parser = argparse.ArgumentParser(description="Record ESP32 CSI packets.")
+    parser.add_argument("--port", default=PORT, help=f"ESP32 serial port (default: {PORT})")
+    parser.add_argument("--list-ports", action="store_true", help="List available serial ports and exit")
+    args = parser.parse_args()
 
-    print()
-    choice = input(
-        "Press ENTER for another trial, or type q to quit: "
-    ).strip().lower()
+    if args.list_ports:
+        show_ports()
+        return 0
 
-    if choice == "q":
-        print("Data collection stopped.")
-        break
+    ports = list_ports.comports()
+    if args.port.upper() not in {port.device.upper() for port in ports}:
+        print(f"Serial port {args.port} is not available. Available ports:")
+        show_ports()
+        print("Use: py collect_csi.py --port COM<number>")
+        return 1
 
-    trial += 1
+    label = input("Enter label (empty/person1/person2/etc): ").strip()
+    trial = 1
+    while True:
+        try:
+            collect(label, trial, args.port)
+        except serial.SerialException as exc:
+            print(f"\nSerial connection failed: {exc}")
+            print("Reconnect the ESP32 and check its COM number. Close any serial monitor.")
+            show_ports()
+            return 1
+
+        print()
+        choice = input(
+            "Press ENTER for another trial, or type q to quit: "
+        ).strip().lower()
+        if choice == "q":
+            print("Data collection stopped.")
+            return 0
+        trial += 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
