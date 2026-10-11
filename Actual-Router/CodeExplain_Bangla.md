@@ -2,9 +2,13 @@
 
 এই নথিতে প্রজেক্টে ব্যবহৃত Espressif-এর receiver example ব্যাখ্যা করা হয়েছে। ESP32 কীভাবে home router-এর সাথে যুক্ত হয়, Channel State Information (CSI) সংগ্রহ করে, serial port দিয়ে পাঠায় এবং Python script সেটি CSV dataset হিসেবে সংরক্ষণ করে—প্রতিটি ধাপ এখানে তুলে ধরা হয়েছে।
 
-ব্যাখ্যাটি **৬ অক্টোবর ২০২৬** তারিখে এই repository-তে থাকা ফাইলগুলোর ভিত্তিতে লেখা। শুধু source code দেখে বোর্ডে বর্তমানে কোন build flash করা আছে তা নিশ্চিত করা যায় না।
+ব্যাখ্যাটি **১০ অক্টোবর ২০২৬** তারিখে এই repository-র source, স্থানীয় ESP-IDF v5.5 এবং Espressif-এর official documentation মিলিয়ে পর্যালোচনা করা হয়েছে। স্থানীয় ESP-CSI checkout commit: `8633d67152db2808f141cc1595970aa9cf406045`। শুধু source code দেখে বোর্ডে বর্তমানে কোন build flash করা আছে তা নিশ্চিত করা যায় না।
 
 ইংরেজি সংস্করণ: [CodeExplain.md](CodeExplain.md)।
+
+Architecture ও packet exchange-এর Mermaid diagram: [Architecture_Bangla.md](Architecture_Bangla.md)। নিচের নতুন ধারণা ও algorithm অংশ ইংরেজি সংস্করণে এখনও যোগ করা হয়নি।
+
+**মূল কথা:** আপনার ব্যবহৃত `csi_recv_router` হলো CSI acquisition example। Router সাধারণ Wi-Fi packet পাঠায়; ESP32 সেই packet থেকে channel measurement তৈরি করে। মানুষ শনাক্ত করার decision algorithm এই receiver example-এ নেই।
 
 ## ১. কোন ফাইল কী কাজ করে?
 
@@ -117,9 +121,9 @@ Wi-Fi packet-এ পরিচিত training signal থাকে। Receiver এ
 | `htltf_en` | `false` | HT-LTF CSI output বন্ধ |
 | `stbc_htltf2_en` | `false` | STBC HT-LTF output বন্ধ |
 | `ltf_merge_en` | `true` | Driver-এর LTF merge option সেট করা; এতে বন্ধ output field-গুলো চালু হয়ে যায় না |
-| `channel_filter_en` | `true` | Driver-এর channel filter option চালু |
+| `channel_filter_en` | `true` | পাশের subcarrier-গুলোর measurement smooth করার driver option চালু; এটি সময় বরাবর motion filter নয় |
 | `manu_scale` | `true` | Manual CSI scaling নির্বাচন |
-| `shift` | `true` | C-তে numeric shift field-এর মান `1` হয় |
+| `shift` | `true` | C-তে numeric shift field-এর মান `1` হয়; manual scaling-এ এক bit left shift নির্বাচন |
 
 শেষ setting-টি দেখতে Boolean মনে হলেও `shift` একটি numeric field। পাওয়া CSI value-গুলো driver-এর scaling অনুযায়ী measurement; এগুলোকে সরাসরি calibrated physical unit ধরে নেওয়া ঠিক হবে না।
 
@@ -454,7 +458,187 @@ Model:             feature শিখে presence prediction evaluate
 - **File সংরক্ষণ:** প্রতিবার program চালালে trial numbering আবার শুরু হয়। Existing filename পরীক্ষা করলে আগের trial রক্ষা করা সহজ হবে।
 - **Documentation:** README ও serial test-এর baud deployed firmware-এর সাথে মিলিয়ে রাখা দরকার।
 
-## ১৪. তথ্যসূত্র
+## ১৪. Wi-Fi signal থেকে CSI তৈরির বিস্তারিত ধারণা
+
+### ১৪.১ তিনটি স্তরের algorithm আলাদা করে বুঝুন
+
+| স্তর | কাজ | এই project-এ অবস্থান |
+| --- | --- | --- |
+| Physical layer channel estimation | Received training signal থেকে complex channel response estimate | ESP32 Wi-Fi PHY/hardware ও driver; `app_main.c` নিজে এই estimator লেখেনি |
+| Acquisition ও export | Traffic তৈরি, CSI চালু, MAC filter, serial output | Espressif-এর `csi_recv_router/main/app_main.c` |
+| Sensing decision | Channel পরিবর্তন দেখে empty/present/activity সিদ্ধান্ত | বর্তমান receiver ও collector-এ অনুপস্থিত; আলাদা analysis/model প্রয়োজন |
+
+এই পার্থক্য supervisor-কে বোঝানো জরুরি। একটি Wi-Fi channel estimator এবং একটি human-presence classifier দুইটি আলাদা algorithm।
+
+### ১৪.২ OFDM ও পরিচিত training signal
+
+802.11g/n-এর OFDM transmission-এ একটি channel-এর মধ্যে একাধিক orthogonal subcarrier থাকে। প্রতিটির signal ঘরের পরিবেশের কারণে আলাদাভাবে attenuation ও phase shift পেতে পারে। Packet-এর preamble-এ receiver-এর জানা training sequence থাকে। আমাদের configuration LLTF-এর channel measurement নেয়।
+
+একটি subcarrier-এর জন্য সহজ frequency-domain model:
+
+```text
+Y_k(t) = H_k(t) X_k(t) + N_k(t)
+
+X_k(t) = transmitter-এর পাঠানো পরিচিত training symbol
+Y_k(t) = receiver-এ পাওয়া symbol
+H_k(t) = সেই subcarrier-এর complex channel response
+N_k(t) = noise ও model-এর বাইরে থাকা error
+```
+
+একটি সাধারণ least-squares ধারণা হলো, ব্যবহৃত training tone-এ `X_k != 0` হলে:
+
+```text
+H_est,k(t) = Y_k(t) / X_k(t)
+```
+
+এটি **channel estimation বোঝানোর mathematical model**, Espressif-এর internal estimator-এর exact implementation দাবি নয়। বাস্তবে synchronization, frequency offset correction, training symbol processing, filtering, scaling ও quantization থাকতে পারে। Public example এবং API থেকে internal DSP-এর সব ধাপ পুনর্গঠন করা যায় না। স্থানীয় ESP-IDF-তে Wi-Fi implementation-এর অংশ precompiled library হিসেবেও আছে।
+
+এই ধারণার পটভূমি: Espressif repository-র [OFDM introduction](../esp-csi/docs/en/OFDM-introduction.md) এবং [wireless channel fundamentals](../esp-csi/docs/en/Wireless-Channel-Fundamentals.md)।
+
+### ১৪.৩ মানবদেহ কেন channel বদলায়?
+
+Router থেকে ESP32-তে signal সরাসরি আসতে পারে, আবার দেয়াল, আসবাব এবং মানুষের শরীর থেকে প্রতিফলিত হয়েও আসতে পারে। এই একাধিক path-এর signal receiver-এ যোগ হয়।
+
+একটি illustrative multipath model:
+
+```text
+H_k(t) = sum over paths p of:
+         a_p(t) * exp(-j * 2*pi * f_k * tau_p(t))
+
+a_p(t)   = p-তম path-এর complex gain
+tau_p(t) = p-তম path-এর propagation delay
+f_k      = subcarrier-এর frequency
+```
+
+মানুষ চললে path-এর gain ও delay বদলায়; amplitude/phase-এ সময়ভিত্তিক পরিবর্তন দেখা যেতে পারে। মানুষকে router ও ESP32-এর মাঝের সরলরেখাতেই থাকতে হবে—এমন শর্ত নেই; reflected path-ও গুরুত্বপূর্ণ। তবে অবস্থান ও পরিবেশ sensitivity বদলায়।
+
+Fan, দরজা, পোষা প্রাণী, interference বা radio gain পরিবর্তনেও measurement বদলাতে পারে। তাই variation মানেই human presence নয়। স্থির মানুষ শনাক্ত করা এবং চলাচল শনাক্ত করা আলাদা evaluation সমস্যা; motion threshold দিয়ে স্থির presence নিশ্চিত করা যায় না।
+
+### ১৪.৪ RSSI ও CSI-এর পার্থক্য
+
+RSSI একটি received-power summary। CSI হলো একাধিক subcarrier-এর complex response। একই RSSI থাকলেও subcarrier-গুলোর amplitude/phase pattern আলাদা হতে পারে। তাই CSI sensing-এর জন্য বেশি সূক্ষ্ম তথ্য দেয়, কিন্তু ভালো classification-এর জন্য preprocessing ও evaluation এখনও প্রয়োজন।
+
+## ১৫. Code কীভাবে router-এর Wi-Fi signal-এর সঙ্গে যোগাযোগ করে?
+
+### ১৫.১ `example_connect()`-এর ভিতরের কাজ
+
+এই helper আমাদের firmware file-এর ভিতরে সংজ্ঞায়িত নয়। [Project CMakeLists.txt](../esp-csi/examples/get-started/csi_recv_router/CMakeLists.txt) ESP-IDF-এর `examples/common_components/protocol_examples_common` component যুক্ত করে। স্থানীয় IDF v5.5-এর `wifi_connect.c` পর্যালোচনায় দেখা যায়:
+
+1. `esp_wifi_init()` Wi-Fi driver প্রস্তুত করে এবং station network interface তৈরি করা হয়।
+2. `esp_wifi_set_mode(WIFI_MODE_STA)` board-কে client হিসেবে চালায়; এরপর Wi-Fi start হয়।
+3. Menuconfig-এর SSID/password থেকে station configuration তৈরি করে `esp_wifi_set_config()` প্রয়োগ করে।
+4. `esp_wifi_connect()` scan, authentication ও association-এর প্রক্রিয়া শুরু করে।
+5. IP পাওয়ার event-এর জন্য helper অপেক্ষা করে। সাধারণ setup-এ DHCP থেকে IP address এবং gateway পাওয়া যায়।
+6. Helper সফল হলে `app_main()` CSI ও ping initialization শুরু করে।
+
+এটি আমাদের source এবং স্থানীয় helper যাচাই করে তৈরি সংক্ষিপ্ত বিবরণ। Station connection-এর official model: [ESP-IDF Wi-Fi connection phase](https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32/api-guides/wifi.html#esp32-wi-fi-station-general-scenario)।
+
+### ১৫.২ Ping request-এর পথ
+
+```text
+Ping task -> lwIP: ICMP + IPv4 packet
+          -> Wi-Fi driver: 802.11 data frame
+          -> ESP32 radio: wireless transmission
+          -> access point/router
+```
+
+Target হলো IP gateway; MAC filter-এর target হলো connected AP-এর BSSID। Home router-এ দুইটি সাধারণত একই physical device-এর অংশ, কিন্তু gateway IP ও BSSID এক ধরনের address নয়। আলাদা gateway থাকলে ping destination ও wireless transmitter আলাদা device-ও হতে পারে।
+
+### ১৫.৩ Reply ও CSI দুইটি আলাদা processing পথ
+
+Router/gateway ICMP Echo Reply পাঠায়। সেই reply বহনকারী Wi-Fi transmission-এর training field ESP32 receive করে। তখন:
+
+```text
+PHY channel estimate -> CSI delivery -> wifi_csi_rx_cb()
+Decoded packet      -> Wi-Fi/lwIP    -> ping session
+```
+
+ICMP payload-এর ভিতরে CSI array থাকে না। Router-এর সঙ্গে CSI পাঠানোর বিশেষ application protocol বা cloud যোগাযোগ নেই। Gateway reachable এবং Echo Reply অনুমোদিত থাকলে internet ছাড়াও এই experiment করা যায়। Ping যদি block/rate-limit হয়, intended reply traffic কমে যেতে পারে।
+
+Callback শুধু source MAC মেলায়; এটি IP/ICMP header পড়ে Echo Reply শনাক্ত করছে না। তাই recorded row-কে নির্দিষ্ট ping response-এর সঙ্গে one-to-one mapping বলে ধরে নেওয়া যাবে না। `packet_id` firmware-এর printed measurement counter, ICMP sequence number নয়।
+
+`esp_now.h` include করা আছে, কিন্তু এই example-এ ESP-NOW initialization/send call নেই। এই যোগাযোগটি Wi-Fi station + IP/ICMP ভিত্তিক।
+
+## ১৬. Espressif acquisition algorithm: pseudocode
+
+নিচের pseudocode মূল ESP32 target-এর local source-এর সংক্ষিপ্ত রূপ। Initialization একবার হয়; ping task ও CSI callback পরে event অনুযায়ী চলে।
+
+```text
+INITIALIZE:
+    initialize NVS, network interfaces, default event loop
+    connect to configured Wi-Fi AP; wait for IP
+    get AP BSSID
+    configure LLTF CSI, channel filtering, manual scaling
+    register CSI callback with BSSID as context
+    enable CSI
+    read station IPv4 gateway
+    start continuous ping session to gateway
+        requested interval = 10 ms
+        ICMP data size = 1 byte
+
+ON CSI CALLBACK(info):
+    if info is null or buffer is null: return
+    if source MAC differs from saved BSSID: return
+    read RX metadata and CSI buffer
+    for this ESP32 target: compensation multiplier remains 1.0
+    print metadata, len, first_word_invalid, quoted CSI array
+    increment printed-measurement counter
+
+ON PC RECORDING:
+    read serial lines for a nominal 60-second trial
+    keep CSI_DATA lines with the expected 25 CSV fields
+    convert selected metadata and parse the numeric array
+    attach user-provided label, trial, PC elapsed time
+    store rows in memory, then write trial CSV
+```
+
+এই ESP32 branch-এ কাজের পরিমাণ প্রতি accepted measurement-এ CSI buffer length-এর সঙ্গে বাড়ে: print loop প্রায় `O(L)`। Collector পুরো trial memory-তে রাখে; storage প্রায় `O(M*L)`, যেখানে `M` হলো recorded row সংখ্যা। এগুলো local code থেকে algorithmic বিশ্লেষণ, measured runtime নয়।
+
+### ১৬.১ বর্তমান notebook কী বিশ্লেষণ করছে?
+
+[plot_all_csi_dataset.ipynb](plot_all_csi_dataset.ipynb)-এ CSV load, invalid row skip, `first_word` true হলে প্রথম চার value বাদ দেওয়া, complex pair থেকে amplitude, mean amplitude, moving average, RSSI comparison এবং amplitude heatmap আছে।
+
+Notebook-এর moving average সময় বরাবর visualization smooth করে; firmware-এর `channel_filter_en` পাশের subcarrier বরাবর smooth করে। দুইটি একই filter নয়। Notebook-এ classifier training/evaluation নেই। বর্তমান plot-এ pair index ব্যবহৃত হয়; physical subcarrier number দিতে আলাদা mapping দরকার।
+
+## ১৭. Sensing algorithm তৈরির প্রস্তাবিত baseline
+
+**এটি আপনার জন্য প্রস্তাব; Espressif-এর receiver বা commercial detection algorithm-এর বিবরণ নয়।**
+
+1. Raw CSI length, invalid first word, packet format এবং timestamp যাচাই করুন; একই tone mapping-এর measurement তুলনা করুন।
+2. Valid complex pair থেকে amplitude তৈরি করুন। Phase ব্যবহার করলে hardware/clock offset ও calibration আলাদা করে বিবেচনা করুন।
+3. Controlled empty-room session থেকে baseline তৈরি করুন; router ও receiver স্থির রাখুন।
+4. সময়ভিত্তিক window-এ per-tone amplitude variance বা baseline deviation বের করুন। Actual sampling interval না জেনে packet count-কে fixed সময় ধরে নেবেন না।
+5. Training/validation trials দিয়ে threshold নির্বাচন করে আলাদা test session-এ motion performance মাপুন।
+6. Presence-এর জন্য স্থির sitting/standing, অন্য participant, অন্য দিন এবং fan/door-এর confounder পরীক্ষা করুন। Motion baseline যথেষ্ট না হলে আলাদা feature/model নিয়ে কাজ করুন।
+
+উদাহরণ motion score:
+
+```text
+S(window) = mean over valid tones k of Var_t(A_k(t))
+
+if S > threshold:
+    output = motion candidate
+else:
+    output = low motion
+```
+
+`low motion`-কে `empty` বলা যাবে না। পাশাপাশি window randomly train/test-এ দিলে leakage হতে পারে; trial/session ধরে split করুন। Motion ও presence-এর জন্য আলাদা precision, recall, false alarm এবং detection latency রিপোর্ট করুন।
+
+## ১৮. Supervisor-এর সামনে ব্যাখ্যার জন্য সংক্ষিপ্ত উত্তর
+
+| প্রশ্ন | উত্তর |
+| --- | --- |
+| আপনার নিজের implementation কী? | Python collector, experiment labels, CSV dataset এবং notebook analysis; ESP32 acquisition firmware Espressif example থেকে |
+| Router কি CSI পাঠায়? | সাধারণ Wi-Fi packet পাঠায়; receiver channel measurement estimate করে |
+| Ping কেন? | Router থেকে নিয়মিত incoming traffic তৈরি করার জন্য |
+| মূল estimator কোথায়? | ESP32 PHY/hardware ও Wi-Fi driver-এ; application API দিয়ে ফল নেয় |
+| মানব উপস্থিতি algorithm কোথায়? | এই receiver example-এ নেই; sensing decision layer তৈরি ও evaluate করতে হবে |
+| ১০০ Hz নিশ্চিত? | Requested ping interval ১০ ms; actual CSI/CSV sampling rate timestamp থেকে মাপতে হবে |
+| পুরো internal algorithm জানা গেছে? | Public acquisition code ও API আচরণ জানা গেছে; internal proprietary DSP-এর exact implementation যাচাই করা হয়নি |
+
+আরও ২–৩টি company তুলনা করার কাজের জন্য আলাদা primary-source research প্রয়োজন। এই দুই deliverable-এ সেই company comparison সম্পন্ন করা হয়নি। পরবর্তী comparison-এ hardware, raw CSI access, published algorithm detail, স্থির presence বনাম motion, router dependency এবং একই পরীক্ষায় accuracy/false alarm মাপা উচিত। Public evidence ছাড়া কোনো company-এর internal algorithm বা কোনটি “perfect” বলা ঠিক হবে না।
+
+## ১৯. তথ্যসূত্র
 
 - [Local receiver firmware](../esp-csi/examples/get-started/csi_recv_router/main/app_main.c): receiver implementation-এর মূল source।
 - [Local Python collector](collect_csi.py): parsing, label এবং CSV behavior-এর মূল source।

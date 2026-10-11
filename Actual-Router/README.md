@@ -1,5 +1,11 @@
 # WiFi CSI Human Presence Detection using Home Router + ESP32
 
+### Process ও architecture বোঝার জন্য
+
+- [Espressif code, channel estimation ও algorithm-এর বাংলা ব্যাখ্যা](CodeExplain_Bangla.md)
+- [Mermaid architecture, packet sequence ও acquisition flowchart](Architecture_Bangla.md)
+- [Supervisor-এর জন্য ৩০-slide বাংলা presentation ও speaker notes](Presentation/README.md)
+
 এই README এমনভাবে লেখা হয়েছে যাতে নতুন কোনো teammate **একদম শুরু থেকে** project setup করতে পারে।
 
 এই project-এ আলাদা ESP32 transmitter ব্যবহার করা হয় না।  
