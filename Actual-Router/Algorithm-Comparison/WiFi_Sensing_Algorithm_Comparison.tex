@@ -1,0 +1,492 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=22mm]{geometry}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,array,tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{xurl}
+\definecolor{navy}{HTML}{17364A}
+\definecolor{teal}{HTML}{007F78}
+\hypersetup{colorlinks=true,linkcolor=navy,citecolor=teal,urlcolor=teal,
+ pdftitle={Wi-Fi Sensing Algorithm and Platform Comparison},
+ pdfsubject={Espressif, Origin Wireless, Cognitive Systems, and Aerial Technologies}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{3em}
+\setlist[itemize]{leftmargin=*,itemsep=3pt,topsep=4pt}
+\setlist[enumerate]{leftmargin=*,itemsep=3pt,topsep=4pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\arraystretch}{1.22}
+\setlength{\tabcolsep}{5pt}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{navy}Wi-Fi Sensing: Algorithm and Platform Comparison}
+\fancyhead[R]{\small 12 October 2026}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{15pt}
+\lstset{basicstyle=\ttfamily\small,columns=fullflexible,breaklines=true,
+ frame=single,rulecolor=\color{teal},backgroundcolor=\color{black!2},
+ showstringspaces=false,keepspaces=true,xleftmargin=3pt,xrightmargin=3pt}
+\newcommand{\known}{\textbf{Verified implementation}}
+\newcommand{\reported}{\textbf{Vendor-reported}}
+\newcommand{\unknown}{\textbf{Not disclosed}}
+\newcommand{\proposed}{\textbf{Proposed research}}
+
+\begin{document}
+\begin{center}
+{\LARGE\bfseries\color{navy}Wi-Fi Sensing Algorithm\par and Platform Comparison\par}
+\vspace{8pt}
+{\large Espressif Systems, Origin Wireless,\par Cognitive Systems, and Aerial Technologies}
+\vspace{12pt}
+
+{\normalsize Technical review for a router--ESP32 human-detection thesis\par}
+{\small Evidence reviewed on 12 October 2026}
+\end{center}
+
+\begin{abstract}
+This report compares the project's Espressif-based CSI acquisition process with
+three commercial Wi-Fi sensing approaches. It separates channel estimation,
+CSI acquisition, and sensing decisions, which are often incorrectly described
+as a single algorithm. Public documentation supports a comparison of exposed
+interfaces and architectural mechanisms, but not a ranking of undisclosed
+classifiers. For the current ESP32-WROOM-32 and home-router setup, retaining
+Espressif acquisition and evaluating an explicit decision algorithm is the most
+practical research direction. Commercial approaches provide design references
+for link fusion, activity modelling, and deployment integration. No common-dataset
+accuracy benchmark has been performed in this report.
+\end{abstract}
+
+\section{Scope and comparison method}
+The research question is: \emph{Which approach is most suitable for an explainable,
+reproducible human-sensing system built with the existing router and ESP32?}
+The review covers three selected companies beyond Espressif; it is not an
+exhaustive survey of every Wi-Fi sensing vendor.
+
+The evidence consists of local project source, official component documentation,
+company technical descriptions, and a vendor-hosted deployment case study.
+Primary-source claims describe what a company publishes, not independently
+verified performance. Published papers or patents would demonstrate disclosed
+methods, but would not by themselves prove which method a current product ships.
+
+\begin{tabularx}{\linewidth}{@{}L{34mm}Y@{}}
+\toprule
+Evidence label & Meaning in this report \\
+\midrule
+Verified implementation & Behaviour directly visible in the inspected local source. \\
+Vendor-reported & Function or mechanism stated in official documentation; not tested here. \\
+Not disclosed (ND) & The reviewed public sources do not establish the detail. ND is not evidence that the capability is absent. \\
+Proposed research & An implementable method or experiment suggested for this thesis; not a reconstruction of a vendor's private algorithm. \\
+\bottomrule
+\end{tabularx}
+
+\textbf{Decision rule.} Assess hardware compatibility, observability, reproducibility,
+implementation effort, task definition, and measurable performance. Do not infer
+that a commercial platform is more accurate merely because it has more features,
+or that an open acquisition example is a complete presence detector.
+
+\newpage
+\section{The Espressif baseline used in this project}
+\subsection{Three distinct algorithm layers}
+\begin{tabularx}{\linewidth}{@{}L{35mm}Y Y@{}}
+\toprule
+Layer & Responsibility & What the current project provides \\
+\midrule
+PHY channel estimation & Estimate complex channel response from received training signals. & ESP32 radio/driver supplies measurements; application code does not implement the complete internal estimator. \\
+CSI acquisition & Create useful traffic, enable CSI, filter sources, export samples. & \texttt{csi\_recv\_router} and the Python serial collector. \\
+Sensing decision & Infer motion, occupancy or another target from observations over time. & Notebook visualization is available; an evaluated classifier is not established by the inspected files. \\
+\bottomrule
+\end{tabularx}
+
+\subsection{Verified acquisition procedure}
+The inspected ESP-CSI checkout is commit
+\texttt{8633d67152db2808f141cc1595970aa9cf406045}.
+The local firmware and collector establish the following steps~\cite{local,collector}:
+\begin{enumerate}
+\item Initialize NVS, network interfaces and the event loop; connect as a Wi-Fi station.
+\item Read the associated AP's BSSID and enable CSI delivery with a callback.
+\item For the original ESP32 branch, enable LLTF CSI and disable HT-LTF and STBC HT-LTF output.
+\item Resolve the station IPv4 gateway and start continuous ICMP ping traffic.
+      The configured interval is $1000/100=10$ ms and the data payload is one byte.
+\item In \texttt{wifi\_csi\_rx\_cb()}, reject null data or a nonmatching source MAC;
+      print metadata, validity flag and the CSI array.
+\item Read the 25-field serial schema, attach user labels and trial information,
+      and write CSV recordings of nominally 60 seconds.
+\end{enumerate}
+
+The router transmits ordinary Wi-Fi packets. The ESP32 estimates CSI while
+receiving their physical-layer training signal. CSI is not an array inserted
+into the ICMP payload. The MAC filter does not validate an ICMP Echo Reply, so
+an exported sample need not correspond one-to-one to a ping. Requested ping
+frequency, callback count and saved-row frequency are different measurements.
+
+\subsection{Signal representation and limits}
+A conceptual channel model is
+\begin{equation}
+Y_k(t)=H_k(t)X_k(t)+N_k(t), \qquad
+\widehat H_k(t)=Y_k(t)/X_k(t),\quad X_k(t)\ne0.
+\end{equation}
+This expresses a basic training-tone estimator, not the exact Espressif DSP
+implementation. For the original ESP32, CSI entries contain imaginary and real
+signed-byte pairs. The invalid-first-word flag marks the first four bytes;
+tone mapping and scaling also matter~\cite{wifi}.
+
+The local source enables adjacent-subcarrier filtering and manual scaling;
+its numeric \texttt{shift=true} means a one-bit shift. The original ESP32 target
+does not execute the other-target gain-compensation branch. Raw amplitude is
+therefore not a calibrated physical unit. Source inspection also cannot confirm
+which binary is currently flashed on the board.
+
+\newpage
+\section{Additional Espressif sensing components}
+Comparing only the raw receiver with complete commercial products would leave
+out Espressif's own decision-layer offering. It must therefore be considered
+separately from the firmware currently used in the project.
+
+\subsection{What is publicly documented}
+The reviewed \texttt{esp\_wifi\_sensing} v0.1.0 documentation describes a finite-state
+machine using motion features from \texttt{esp-radar}. Its exposed mechanisms include
+per-peer channels, smoothing, adaptive baseline/noise handling, hysteresis,
+debounce and an ACTIVE hold window. Parameters include sensitivity, minimum raw
+jitter and hold time. Public states are INACTIVE, DEBOUNCE and ACTIVE~\cite{fsm}.
+\texttt{esp-radar} v0.3.4 documents motion/presence functionality and multi-peer
+interfaces~\cite{radar}.
+
+The inspected local \texttt{wifi\_sensing\_demo} creates an FSM, adds the AP and
+two configured peers, registers events and optionally starts router ping.
+Its manifest requires ESP-IDF $\geq5.4$ and \texttt{esp\_wifi\_sensing}
+$\geq0.1.1$~\cite{demo}. These are \emph{not} the project's current
+\texttt{csi\_recv\_router} calls. The reviewed v0.1.0 public documentation is a
+versioned reference, not evidence of the exact component installed or deployed.
+
+\subsection{Transparency is partial, not complete}
+The component documentation explicitly says published packages omit the internal
+\texttt{src/} directory and ship prebuilt static libraries~\cite{fsm}.
+Public example code and API descriptions do not imply that the feature extractor,
+all baseline equations, or all threshold-update rules are open to inspection.
+The source availability of the acquisition example and that of a sensing library
+must be reported independently.
+
+\subsection{What can be transferred to this thesis}
+\begin{itemize}
+\item Keep a separate state and baseline for each sensing link instead of mixing
+      unrelated MAC sources into one signal.
+\item Use an explicit validity policy, time-aware windows and sensitivity controls.
+\item Separate a noisy observation from a stable event using persistence and hysteresis.
+\item Evaluate the documented component as an additional baseline after confirming
+      its target, version, licensing and runtime requirements.
+\end{itemize}
+
+\textbf{Interpretation of a held state.} A hold timer remembers a recent activity
+event; it does not establish a new physiological measurement during silence.
+An ACTIVE event or occupancy workflow must not automatically be reported as
+reliable detection of a completely stationary person. That task needs its own test.
+
+\textbf{Research opportunity.} Implement a small, fully inspectable decision layer
+over the existing raw recordings, then compare it with available Espressif
+sensing components under the same labels and conditions. This produces an
+algorithm comparison that the thesis can reproduce.
+
+\newpage
+\section{Three commercial approaches}
+\subsection{Origin Wireless: link statistics and occupancy fusion}
+\reported. Origin describes router-embedded sensing in which the router pings
+stationary clients and measures response-channel CSI. It reports per-link
+motion statistics, link-level sensitivity, fusion across links, and an occupancy
+hold timer~\cite{origin}. Its TruPresence page reports edge processing and
+filtering of pet/mechanical motion~\cite{trupresence}.
+
+The acquisition direction differs from this project's ESP32-to-router ping:
+the sensing receiver can be the router. A suitable high-level interpretation is
+\emph{CSI observations, per-link motion evidence, link fusion, then a stable
+occupancy decision}. Exact statistics, feature selection, classifier structure,
+learned weights and thresholds are \unknown\ in the reviewed pages. No particular
+time-reversal formula or neural network can be assigned to the shipping product
+from these sources. The transferable idea is fusion and temporal stabilisation,
+not a claim to have recovered Origin's private detector.
+
+\subsection{Cognitive Systems: motion intensity and managed sensing networks}
+\reported. The public documentation describes proprietary AI and signal
+processing over CSI, with router/device integration~\cite{cognitive}.
+The Halo API names an AP-side Radar application producing motion intensity and
+a Guardian application managing configuration and infrastructure communication.
+It exposes topology, sounding settings, motion history and events, and recommends
+stationary clients for more reliable links~\cite{halo}. An official one-page
+publication describes deployment-specific edge/cloud choices~\cite{cognitivecloud}.
+
+The public interfaces suggest \emph{link management, motion inference, intensity
+reporting, then application insights}. They do not specify the executable
+detector's feature vector, trained model or exact decision boundary. A motion
+intensity API is not evidence of an unrestricted raw-CSI export API.
+Transferable ideas include link-health monitoring and separating sensing from
+application services. Compatibility with the current unmodified TP-Link router
+and ESP32 collector has not been established.
+
+\subsection{Aerial Technologies: learned activity modelling}
+\reported. Aerial's fundamentals case study describes CSI/metadata extraction
+through a router agent, ML-based activity modelling, occupancy and active/static
+states. Its 2019 pilot used a Quantenna 4$\times$4 router at 5.1 GHz, a 1$\times$1
+client and cloud processing~\cite{aerialcase}. The current product page describes
+knowledge-based and data-driven models and flexible edge/cloud deployment~\cite{aerial}.
+
+The source supports \emph{CSI collection, learned motion/activity representation,
+then application decisions}. The pilot configuration is historical and is not
+a hardware requirement for every current deployment. Exact feature engineering,
+network architecture, training data and calibrated thresholds remain \unknown.
+This project can study learned features, but cannot assume equivalent information
+content from a single ESP32 link and that multi-antenna pilot.
+
+\newpage
+\section{Comparison tables}
+\subsection{Algorithm and output comparison}
+The entries below distinguish a measured channel, a documented decision layer,
+and commercial product outputs. ``ND'' means not disclosed in the reviewed evidence.
+
+{\small
+\begin{longtable}{@{}L{26mm}L{38mm}L{47mm}L{43mm}@{}}
+\caption{Published algorithm mechanisms and their limitations.}\label{tab:alg}\\
+\toprule
+Approach & Observable input & Disclosed decision mechanism & Output and missing detail \\
+\midrule
+\endfirsthead
+\toprule Approach & Observable input & Disclosed decision mechanism & Output and missing detail \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Espressif receiver (current project) & LLTF CSI and RX metadata from AP packets. & Source-MAC filtering and export; no human-classification rule in this example. & Raw records and plots. Accuracy is not applicable to acquisition alone.~\cite{local,collector} \\
+\addlinespace
+Espressif sensing FSM (separate) & CSI-derived radar motion features, per peer. & Smoothing, dynamic baseline, hysteresis, debounce and hold controls. & State/event diagnostics; internal feature and update formulas only partially disclosed.~\cite{fsm,radar} \\
+\addlinespace
+Origin Wireless & CSI across sensing links. & Link motion evidence, fusion, adjustable sensitivity and occupancy hold. & Motion/occupancy functions; exact detector statistics and learned parameters ND.~\cite{origin,trupresence} \\
+\addlinespace
+Cognitive Systems & CSI-based network sensing. & Proprietary inference with AP-side intensity and network management. & Motion intensity, history/events; executable model and decision boundary ND.~\cite{cognitive,halo} \\
+\addlinespace
+Aerial Technologies & CSI/metadata; spatial diversity where available. & Activity modelling with ML; product also describes knowledge-based models. & Activity/occupancy functions; full features and learned model ND.~\cite{aerialcase,aerial} \\
+\end{longtable}}
+
+\subsection{What the table does not prove}
+More outputs do not imply higher accuracy. Multiple links and antennas can change
+the sensing input as well as the algorithm. Holding occupancy after recent motion
+differs from measuring a still occupant. Vendor claims about pet rejection or
+presence require independent testing before being used as thesis results.
+
+The same terms may conceal different target labels: movement, sustained activity,
+home occupancy, room presence and breathing are distinct tasks. A fair comparison
+must first make the positive and negative cases identical.
+
+\newpage
+\subsection{Reproducibility and compatibility comparison}
+{\small
+\begin{longtable}{@{}L{28mm}L{42mm}L{44mm}L{40mm}@{}}
+\caption{Suitability for the existing router--ESP32 thesis setup.}\label{tab:fit}\\
+\toprule
+Approach & Research access & Existing-setup compatibility & Suitable role \\
+\midrule
+\endfirsthead
+\toprule Approach & Research access & Existing-setup compatibility & Suitable role \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Espressif receiver & Local source, raw CSI, timestamps and editable collector. & Already used with ESP32-WROOM-32 and normal home-router traffic. & Acquisition foundation; build and test an explicit detector.~\cite{local,collector} \\
+\addlinespace
+Espressif sensing FSM & Public API/demo; published internal implementation partly closed. & Documentation lists ESP32, but resolve actual component/version and test the build separately. & Additional decision-layer baseline.~\cite{fsm,demo} \\
+\addlinespace
+Origin Wireless & Public descriptions; reproducible detector source/raw export contract ND. & Router/client integration is described; this board/router combination is unverified. & Architectural reference, or vendor trial if access is granted.~\cite{origin} \\
+\addlinespace
+Cognitive Systems & Public management/event API; detector weights and raw-CSI research interface ND. & Requires a sensing-enabled deployment; no drop-in replacement has been verified. & Reference for link health and system integration.~\cite{halo} \\
+\addlinespace
+Aerial Technologies & Product descriptions and case study; full detector implementation ND. & Router agent deployment described; current ESP32 compatibility is unverified. & Reference for learned activity modelling.~\cite{aerialcase,aerial} \\
+\end{longtable}}
+
+\textbf{Cost and access.} No comparable deployment quotations were obtained.
+The existing hardware can be reused for the open research baseline, but engineering
+time and compute are still costs. Vendor pricing, academic access, data-export rights,
+offline operation and redistribution terms must be confirmed for a specific offering.
+No speculative dollar prices or numerical vendor scores are assigned.
+
+\subsection{Why published performance numbers cannot determine a winner}
+Aerial's pilot reports application feedback, including unexpected notifications.
+That feedback is not a controlled confusion matrix: incomplete feedback does not
+identify all false positives, false negatives or true negatives~\cite{aerialcase}.
+This report therefore does not convert that result into classifier accuracy.
+The reviewed material does not supply a shared raw dataset, identical ground truth,
+matched hardware and executable versions across the four companies.
+
+The defensible current conclusion is about \emph{research suitability}, not
+which proprietary algorithm has the highest detection accuracy.
+
+\newpage
+\section{An implementable algorithm for our system}
+\label{sec:baseline}
+\proposed. The following algorithm is an inspectable baseline, not an Espressif,
+Origin, Cognitive or Aerial internal implementation. Its immediate output is
+\textbf{motion evidence}; stationary presence remains a separate research task.
+
+\subsection{Preprocessing and feature extraction}
+Keep the AP identity and packet/channel format consistent. Reject malformed
+buffers, mask the invalid first word, and select a fixed valid-tone set
+$\mathcal K$. Preserve the original tone indices rather than silently shifting
+the mapping. Compute
+\begin{equation}
+A_k(t)=\sqrt{R_k(t)^2+I_k(t)^2}.
+\end{equation}
+Use elapsed \emph{time} to form a window $W$, not an assumed 100-Hz packet count.
+Reject windows with insufficient samples or large gaps. A simple score is
+\begin{equation}
+S(W)=\frac{1}{|\mathcal K|}\sum_{k\in\mathcal K}
+             \operatorname{Var}_{t\in W}\bigl(A_k(t)\bigr).
+\end{equation}
+This score is sensitive to motion and also to gain changes/interference.
+Normalisation or gain compensation should be tested as an ablation, not assumed
+to remove every nuisance effect. Raw phase requires a separate calibration policy.
+
+\subsection{Decision rule and state management}
+Select $\theta_{\mathrm{on}}>\theta_{\mathrm{off}}$ and persistence intervals on
+training/validation sessions. Never tune them using the final test set.
+\begin{lstlisting}
+For each valid time window:
+    compute motion score S
+    if inactive and S > theta_on for T_on:
+        state = active
+    if active and S < theta_off for T_off:
+        state = inactive
+    emit state, score, and quality information
+If a window is invalid or the link disappears:
+    emit unavailable, not empty
+\end{lstlisting}
+Any additional hold timer must be reported because it increases retention latency
+and may make missed static presence look temporarily successful.
+
+\subsection{Learning baseline and multiple links}
+Compare the score with a small supervised model using window features such as
+variance and temporal change. Keep features, training code and labels public in
+the thesis artefact. Use participant/session-separated testing. If additional
+links are later collected, test per-link decisions and a documented fusion rule
+against the same single-link baseline. Do not treat multiple ESP32 links as
+equivalent to a multi-antenna router without measuring the difference.
+
+\newpage
+\section{Evaluation plan and selection recommendation}
+\subsection{Experiments needed before claiming an algorithm is better}
+\begin{tabularx}{\linewidth}{@{}L{35mm}Y Y@{}}
+\toprule
+Test condition & Purpose & Main measurement \\
+\midrule
+Empty room, quiet & Baseline stability & False alarms per hour \\
+Walking, entering, leaving & Dynamic motion & Event precision/recall and latency \\
+Sitting/standing still & Stationary presence & Presence recall and time until false-empty output \\
+Fan, moving door, other nuisance & Specificity & Confounder-triggered events \\
+Different people/days/placements & Generalisation & Held-out session performance \\
+Packet loss, disconnect, traffic & Reliability & Sample rate/gaps and unavailable-state handling \\
+\bottomrule
+\end{tabularx}
+
+Define ground truth independently of CSI using an annotated schedule or other
+reference. For a binary target, report precision, recall and F1 with their
+label definitions. Also report event-level false alarms/hour, detection/clearance
+latency, window length, hold time, missing-data coverage and compute/memory use.
+Confidence intervals should resample independent trials or sessions rather than
+treat neighbouring packets as independent experiments.
+
+\subsection{Two fair comparison tracks}
+\begin{enumerate}
+\item \textbf{Algorithm track:} run reproducible decision methods on the same
+      recordings and metadata. Candidate methods are a fixed score, adaptive
+      threshold, hysteresis/persistence and a small learned classifier.
+\item \textbf{System track:} if vendor access becomes available, test complete
+      products under the same physical scenarios. Report differences in antennas,
+      number of links, packet rate and deployment. Such results compare systems,
+      not isolated algorithms. Do not assume vendors accept arbitrary CSV input.
+\end{enumerate}
+
+\subsection{Recommendation for the present thesis}
+\textbf{Retain the Espressif receiver and raw-CSI collector as the acquisition
+foundation.} Implement and evaluate the explicit baseline in Section~\ref{sec:baseline}, then
+consider an Espressif sensing-component baseline. This choice follows existing
+hardware access and observability, not a claim of superior detection accuracy.
+
+Use Origin's documented link-fusion idea, Cognitive's managed-link architecture,
+and Aerial's activity-modelling approach as design references. Compare closed
+products experimentally only when executable access and test conditions are known.
+For product deployment, integration and support may outweigh source transparency;
+for a thesis, an explainable method with controlled evaluation is the stronger
+starting point. A universal ``best company algorithm'' is not established by the
+available evidence.
+
+\newpage
+\section*{References and source provenance}
+\addcontentsline{toc}{section}{References and source provenance}
+All web sources below were reviewed on 12 October 2026. Website claims may
+change. Versioned component references and the local commit are recorded to
+make the scope explicit. The local files were read; no new hardware benchmark
+was run for this report.
+
+\begin{thebibliography}{99}
+\small
+\bibitem{local} Espressif Systems, local ESP-CSI checkout,
+commit \texttt{8633d67152db2808f141cc1595970aa9cf406045}.
+Primary inspected file:
+\path{esp-csi/examples/get-started/csi_recv_router/main/app_main.c}.
+Associated configuration: \path{esp-csi/examples/get-started/csi_recv_router/sdkconfig}.
+Upstream commit-specific source:
+\url{https://github.com/espressif/esp-csi/blob/8633d67152db2808f141cc1595970aa9cf406045/examples/get-started/csi_recv_router/main/app_main.c}.
+
+\bibitem{collector} Local project, \path{Actual-Router/collect_csi.py} and
+\path{Actual-Router/plot_all_csi_dataset.ipynb}, inspected 12 October 2026.
+These are collector/visualization evidence, not evaluated detection results.
+
+\bibitem{wifi} Espressif Systems, \emph{ESP-IDF v5.5 Wi-Fi Driver Guide},
+CSI representation and configuration sections.
+\url{https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32/api-guides/wifi.html#wi-fi-channel-state-information}.
+
+\bibitem{fsm} Espressif Systems, \emph{esp\_wifi\_sensing v0.1.0},
+component README, including FSM mechanisms and closed-source distribution.
+\url{https://components.espressif.com/components/espressif/esp_wifi_sensing/versions/0.1.0/readme}.
+
+\bibitem{radar} Espressif Systems, \emph{esp-radar v0.3.4}, component README.
+\url{https://components.espressif.com/components/espressif/esp-radar/versions/0.3.4/readme?language=en}.
+
+\bibitem{demo} Local ESP-CSI checkout, \emph{ESP Wi-Fi Sensing Demo}.
+\path{esp-csi/examples/esp-radar/wifi_sensing_demo/README.md},
+\path{main/app_main.c}, and \path{main/idf_component.yml} within that directory.
+
+\bibitem{origin} Origin Wireless, \emph{WiFi Sensing: From Signals to Insights},
+router-embedded operation and basic motion/occupancy sections.
+\url{https://www.originwirelessai.com/wifi-sensing/}.
+
+\bibitem{trupresence} Origin Wireless, \emph{TruPresence}, official capability
+and edge-computing description.
+\url{https://www.originwirelessai.com/trupresence-2/}.
+
+\bibitem{cognitive} Cognitive Systems, public documentation overview,
+\emph{What WiFi Motion is}.
+\url{https://docs.cognitivesystems.com/}.
+
+\bibitem{halo} Cognitive Systems, \emph{Halo Core API}, Sounding,
+Device, Guardian, Radar and motion-data sections.
+\url{https://docs.cognitivesystems.com/assets/specs/api/core}.
+
+\bibitem{cognitivecloud} Cognitive Systems,
+\emph{How Does WiFi Motion Compute Its Data: Edge vs. Cloud Computing?},
+official one-page publication, June 2024.
+\url{https://www.cognitivesystems.com/wp-content/uploads/2024/07/EdgevsCloudComputingOnePager_June2024_CSC.pdf}.
+
+\bibitem{aerialcase} Aerial Technologies and Telef\'onica,
+\emph{WiFi Motion Intelligence: The Fundamentals}, vendor-hosted case study
+describing the April--July 2019 pilot. No new publication date is inferred.
+\url{https://aerial.ai/resources-blog/wifi-motion-intelligence-the-fundamentals}.
+
+\bibitem{aerial} Aerial Technologies, \emph{Motion Intelligence},
+AI-centric solution and flexible deployment sections.
+\url{https://aerial.ai/motion-intelligence}.
+\end{thebibliography}
+
+\end{document}

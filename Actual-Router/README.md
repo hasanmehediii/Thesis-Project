@@ -5,6 +5,7 @@
 - [Espressif code, channel estimation ও algorithm-এর বাংলা ব্যাখ্যা](CodeExplain_Bangla.md)
 - [Mermaid architecture, packet sequence ও acquisition flowchart](Architecture_Bangla.md)
 - [Supervisor-এর জন্য ৩০-slide বাংলা presentation ও speaker notes](Presentation/README.md)
+- [English LaTeX report: Espressif ও তিনটি company-এর algorithm comparison](Algorithm-Comparison/README.md)
 
 এই README এমনভাবে লেখা হয়েছে যাতে নতুন কোনো teammate **একদম শুরু থেকে** project setup করতে পারে।
 

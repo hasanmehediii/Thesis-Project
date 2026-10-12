@@ -1,0 +1,404 @@
+% Compile with XeLaTeX. Keep fonts/ beside this file.
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=18mm]{geometry}
+\usepackage{fontspec}
+\setmainfont[Path=fonts/,BoldFont=ThesisBangla-Bold.ttf,Script=Bengali]{ThesisBangla-Regular.ttf}
+\setmonofont[Path=fonts/,BoldFont=ThesisBangla-Bold.ttf,Script=Bengali]{ThesisBangla-Regular.ttf}
+\usepackage{amsmath,booktabs,array,tabularx,enumitem,setspace,xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{fancyhdr,hyperref,xurl}
+\definecolor{navy}{HTML}{17364A}
+\definecolor{teal}{HTML}{007F78}
+\definecolor{pale}{HTML}{EEF7F6}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=teal,
+ pdftitle={Router থেকে CSI সংগ্রহ ও CSV সংরক্ষণ: Espressif mechanism}}
+\setstretch{1.06}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{4em}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.17}
+\setlist[itemize]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=*,itemsep=2pt,topsep=3pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\renewcommand{\figurename}{চিত্র}
+\renewcommand{\tablename}{সারণি}
+\pagestyle{fancy}\fancyhf{}\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[L]{\small CSI সংগ্রহ ও CSV সংরক্ষণ}
+\fancyfoot[R]{\thepage}
+\tikzset{box/.style={draw=teal,fill=pale,rounded corners=2pt,
+ text width=45mm,minimum height=14mm,inner sep=4pt,align=center,
+ font={\small\hyphenpenalty=10000\exhyphenpenalty=10000}},
+ edge/.style={-{Stealth[length=2mm]},draw=teal,line width=.8pt},
+ note/.style={font=\small,align=center,text=navy}}
+\newcommand{\source}[2]{\href{#1}{#2}}
+\newcommand{\flowthree}[3]{%
+\begin{center}\begin{tikzpicture}
+\node[box,text width=46mm,minimum height=16mm] (a) at (0,0) {#1};
+\node[box,text width=46mm,minimum height=16mm] (b) at (5.7,0) {#2};
+\node[box,text width=46mm,minimum height=16mm] (c) at (11.4,0) {#3};
+\draw[edge](a)--(b);\draw[edge](b)--(c);
+\end{tikzpicture}\end{center}}
+
+\begin{document}
+\begin{center}
+{\LARGE\bfseries\color{navy}Router থেকে CSI সংগ্রহ\par}
+\vspace{4pt}
+{\large Espressif example-এর mechanism ও CSV সংরক্ষণ\par}
+\vspace{5pt}
+{\small অন্য তিনটি কোম্পানির সংক্ষিপ্ত process ও বর্তমান কাজের জন্য তুলনা\par
+Source পর্যালোচনা: ১২ অক্টোবর ২০২৬}
+\end{center}
+
+\section{আমাদের বর্তমান লক্ষ্য ও পুরো flow}
+\textbf{লক্ষ্য: Router-এর Wi-Fi transmission থেকে ESP32-তে CSI পাওয়া এবং
+computer-এ CSV file হিসেবে সংরক্ষণ করা।} মূল আলোচনা acquisition
+mechanism। Human-detection model তৈরি বা training বর্তমান কাজের অংশ নয়।
+
+আমরা Espressif-এর \texttt{csi\_recv\_router} example ব্যবহার করেছি। Hardware
+হলো original ESP32-WROOM-32, 2.4 GHz home router এবং USB-to-serial সংযোগ।
+Firmware packet exchange ও CSI output দেয়; project-এর
+\texttt{collect\_csi.py} সেই output CSV-তে রাখে।
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\node[box] (a) at (0,0) {ESP32 station\\Router-এ connect};
+\node[box] (b) at (5.7,0) {ESP32 ping task\\Gateway-তে request};
+\node[box] (c) at (11.4,0) {Router\\Wi-Fi reply transmit};
+\node[box] (d) at (11.4,-2.2) {ESP32 PHY / driver\\CSI estimate ও callback};
+\node[box] (e) at (5.7,-2.2) {UART ও USB serial\\CSI\_DATA text};
+\node[box] (f) at (0,-2.2) {Python collector\\CSV file সংরক্ষণ};
+\draw[edge](a)--(b);\draw[edge](b)--(c);\draw[edge](c)--(d);
+\draw[edge](d)--(e);\draw[edge](e)--(f);
+\end{tikzpicture}
+\caption{বর্তমান example ও collector-এর প্রধান acquisition flow।}
+\end{figure}
+
+\textbf{প্রথম গুরুত্বপূর্ণ ধারণা: Router প্রস্তুত CSI array পাঠায় না।}
+Router সাধারণ Wi-Fi transmission করে। ESP32 সেটি গ্রহণ করার সময় পরিচিত
+training signal থেকে channel estimate নেয়; সেটিই application-এ CSI হিসেবে আসে।
+কথায় CSI packet বললেও এই setup-এ CSV row হলো receiver-generated CSI record।
+
+\subsection*{ESP32 boot-এর পরে \texttt{app\_main()} কী করে?}
+\begin{tabularx}{\linewidth}{@{}L{61mm}Y@{}}
+\toprule
+Function & কাজ \\
+\midrule
+\texttt{nvs\_flash\_init()} & Nonvolatile storage subsystem প্রস্তুত করে; এখানে CSI file লেখা হয় না। \\
+\texttt{esp\_netif\_init()} & TCP/IP network interface ব্যবস্থার initialization। \\
+\texttt{esp\_event\_loop\_create\_default()} & Wi-Fi/IP event পরিচালনার ব্যবস্থা। \\
+\texttt{example\_connect()} & Configured Wi-Fi-তে connect করে IP পাওয়ার জন্য অপেক্ষা। \\
+\texttt{wifi\_csi\_init()} & CSI configuration, callback registration ও CSI enable। \\
+\texttt{wifi\_ping\_router\_start()} & Gateway-তে continuous ICMP ping session শুরু। \\
+\bottomrule
+\end{tabularx}
+
+\newpage
+\section{Connection, ping request এবং router-এর reply}
+\texttt{example\_connect()} ESP-IDF-এর helper। এটি Wi-Fi driver ও station
+interface প্রস্তুত করে, configured SSID/password ব্যবহার করে authentication
+ও association সম্পন্ন করে। DHCP-এর পরে ESP32 IP address ও gateway পায়।
+Wi-Fi connected হওয়া এবং IP পাওয়া আলাদা ঘটনা; ping শুরু করতে IP দরকার।
+
+\textbf{দুটি পরিচয় আলাদা:} Ping-এর target হলো \texttt{local\_ip.gw}, অর্থাৎ
+gateway-এর IPv4 address। CSI source filter-এর target হলো connected AP-এর
+BSSID/MAC। Home router-এ সাধারণত দুটির ভূমিকা একই বাক্সে থাকে; address দুটি
+এক জিনিস নয়। প্রয়োজন হলে ARP দিয়ে next-hop MAC জানা হয়; প্রতি ping-এ নতুন
+ARP হয় না।
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\node[box,text width=40mm] (esp) at (0,0) {ESP32\\Wi-Fi station};
+\node[box,text width=40mm] (ap) at (10,0) {Router / AP\\Gateway};
+\draw[draw=teal,dashed](0,-.9)--(0,-5.2);
+\draw[draw=teal,dashed](10,-.9)--(10,-5.2);
+\draw[edge](0,-1.5)--node[note,above]{ICMP Echo Request: type 8, code 0}(10,-1.5);
+\node[note,text width=44mm] at (10,-2.5) {Frame decode ও IP/ICMP processing};
+\draw[edge](10,-3.5)--node[note,above]{ICMP Echo Reply: type 0, code 0}(0,-3.5);
+\node[note,text width=45mm] at (0,-4.5) {Received training signal থেকে CSI};
+\end{tikzpicture}
+\caption{Ping exchange-এর দিক। CSI estimate ESP32-এর receiver-এ হয়।}
+\end{figure}
+
+\textbf{Request-এর পথ:} Ping task ICMP header, identifier, sequence number,
+checksum ও payload তৈরি করে। \texttt{sendto()} দিয়ে lwIP-এ যায়; IPv4 packet
+Wi-Fi frame-এ বহন হয়। Driver/PHY encoding ও modulation করে antenna দিয়ে
+transmit করে। Wireless channel shared হওয়ায় medium-access নিয়ম মানতে হয়।
+
+\textbf{Router-এর কাজ:} Received frame decode ও প্রযোজ্য integrity/security
+checks-এর পরে নিজের IP-এর Echo Request হলে ICMP handler reply তৈরি করে,
+যদি policy অনুমতি দেয়। Source/destination IP উল্টে যায়; identifier, sequence
+ও payload request-এর সঙ্গে মেলে। Reply নতুন Wi-Fi transmission হিসেবে আসে।
+এটি সাধারণ protocol flow; TP-Link-এর private firmware inspect করা হয়নি।
+
+\begin{tabularx}{\linewidth}{@{}L{48mm}Y@{}}
+\toprule
+Code-এর setting & সঠিক অর্থ \\
+\midrule
+\texttt{count = 0} & সীমাহীন ping session। \\
+\texttt{interval\_ms = 10} & 100 Hz target; ঠিক 100 CSI row/second-এর নিশ্চয়তা নয়। \\
+\texttt{data\_size = 1} & ICMP payload এক byte; পুরো IP/Wi-Fi packet এক byte নয়। \\
+\texttt{cbs = \{0\}} & Ping success callback নেই; CSI আলাদা Wi-Fi callback থেকে আসে। \\
+\bottomrule
+\end{tabularx}
+
+Ping loop request পাঠিয়ে reply/timeout-এর জন্য অপেক্ষা করে, তারপর interval
+schedule অনুসরণ করে। Delay/loss-এ actual rate বদলায়। Wi-Fi MAC ACK এবং ICMP
+Echo Reply আলাদা। Local gateway reply দিলে internet দরকার নেই।
+
+\newpage
+\section{Received Wi-Fi signal থেকে CSI কীভাবে তৈরি হয়?}
+\textbf{CSI: Channel State Information।} OFDM-এ একাধিক subcarrier দিয়ে signal
+বহন করা হয়। Receiver-এর কাছে পরিচিত training sequence থাকে। Signal পথে
+attenuation, reflection ও delay-এর প্রভাব নিয়ে আসে; পরিচিত ও received
+signal-এর সম্পর্ক থেকে প্রতিটি relevant subcarrier-এর channel response estimate হয়।
+LLTF হলো Wi-Fi packet-এর preamble-এর training অংশ; এটি ICMP payload-এর data নয়।
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\node[box,text width=40mm] (tx) at (0,0) {Router\\পরিচিত training X(k)};
+\node[box,text width=45mm] (room) at (5.7,0) {Room / channel\\Multipath ও noise};
+\node[box,text width=40mm] (rx) at (11.4,0) {ESP32 receiver\\Y(k) থেকে H(k) estimate};
+\draw[edge](tx)--(room);\draw[edge](room)--(rx);
+\end{tikzpicture}
+\caption{Training signal-এর সাহায্যে channel estimation-এর ধারণা।}
+\end{figure}
+
+\begin{equation*}
+Y_k(t)=H_k(t)X_k(t)+N_k(t),\qquad
+\widehat H_k(t)\approx\frac{Y_k(t)}{X_k(t)},\quad X_k(t)\ne0.
+\end{equation*}
+$X_k$ পরিচিত transmitted symbol, $Y_k$ received symbol, $H_k$ channel response
+এবং $N_k$ noise। এটি mechanism বোঝানোর model; Espressif-এর exact internal DSP
+equation দাবি নয়। সাধারণ OFDM receiver-এ RF signal baseband-এ এনে sample করা,
+timing/frequency synchronization এবং FFT-এর মাধ্যমে frequency-domain symbol
+নেওয়া হয়। পরিচিত training symbol দিয়ে channel estimate হয়। Espressif-এর
+সব internal implementation public নয়; application API দিয়ে result পায়।
+
+Direct ও reflected signal receiver-এ যোগ হয়; তাদের পরিবর্তন CSI-তে ধরা পড়তে পারে।
+
+\subsection*{Original ESP32 branch-এর configuration}
+\begin{tabularx}{\linewidth}{@{}L{46mm}L{18mm}Y@{}}
+\toprule
+Setting & Value & কাজ \\
+\midrule
+\texttt{lltf\_en} & true & Legacy Long Training Field-এর CSI output চালু। \\
+\texttt{htltf\_en} & false & High Throughput LTF-এর output বন্ধ। \\
+\texttt{stbc\_htltf2\_en} & false & STBC HT-LTF-এর দ্বিতীয় অংশের output বন্ধ। \\
+\texttt{ltf\_merge\_en} & true & Merge option configured; disabled HT-LTF output চালু করে না। \\
+\texttt{channel\_filter\_en} & true & Adjacent subcarrier filtering; time-domain moving average নয়। \\
+\texttt{manu\_scale} & true & Automatic scaling-এর বদলে manual numeric scaling। \\
+\texttt{shift} & true (1) & এক-bit left-shift setting; calibrated physical unit নয়। \\
+\bottomrule
+\end{tabularx}
+
+Example-এর comment অনুযায়ী LLTF নির্বাচন router compatibility-এর জন্য।
+CSI-capable received transmission দরকার; প্রতিটি ধরনের Wi-Fi frame থেকে একই
+CSI পাওয়া যাবে ধরে নেওয়া ঠিক নয়।
+
+\subsection*{API-এর তিনটি ধাপ}
+\begin{enumerate}
+\item \texttt{esp\_wifi\_set\_csi\_config()}: কোন CSI export হবে তা সেট করে।
+\item \texttt{esp\_wifi\_set\_csi\_rx\_cb()}: CSI available হলে কোন function ডাকবে।
+\item \texttt{esp\_wifi\_set\_csi(true)}: CSI receiving চালু করে।
+\end{enumerate}
+Local \texttt{sdkconfig}-এ \texttt{CONFIG\_ESP\_WIFI\_CSI\_ENABLED=y} আছে।
+এই example station connection ব্যবহার করে; ESP-NOW বা channel hopping চালায় না।
+
+\newpage
+\section{CSI callback, buffer ও serial output}
+\texttt{esp\_wifi\_sta\_get\_ap\_info()} connected AP-এর তথ্য নেয়। Static
+\texttt{s\_ap\_info}-এর BSSID pointer callback-এর \texttt{ctx} হিসেবে রাখা হয়;
+static storage হওয়ায় function শেষ হলেও pointer-এর data থাকে।
+
+\texttt{wifi\_csi\_rx\_cb(ctx, info)}-তে:
+\begin{enumerate}
+\item \texttt{info} বা \texttt{info->buf} না থাকলে record বাদ যায়।
+\item \texttt{memcmp(info->mac, ctx, 6)} দিয়ে source MAC পরীক্ষা হয়। AP BSSID
+না মিললে record বাদ যায়।
+\item \texttt{info->rx\_ctrl} থেকে RSSI, rate, channel, timestamp ও অন্যান্য metadata নেয়।
+\item \texttt{info->buf}, \texttt{len} ও \texttt{first\_word\_invalid} print করে।
+\item \texttt{ets\_printf()} দিয়ে একটি \texttt{CSI\_DATA} line দেয়; counter বাড়ায়।
+\end{enumerate}
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\node[box,text width=54mm] (r) at (5.7,0) {Received Wi-Fi transmission};
+\node[box,text width=56mm] (c) at (1.9,-2.1) {CSI estimate ও driver\\\texttt{wifi\_csi\_rx\_cb()}};
+\node[box,text width=56mm] (p) at (9.5,-2.1) {Decoded IP / ICMP\\Ping reply processing};
+\node[box,text width=56mm] (s) at (1.9,-4.2) {MAC filter ও metadata\\Serial \texttt{CSI\_DATA} line};
+\draw[edge](r.south)--(c.north);\draw[edge](r.south)--(p.north);
+\draw[edge](c)--(s);
+\end{tikzpicture}
+\caption{CSI callback ও ping processing-এর পৃথক path; এটি execution-order diagram নয়।}
+\end{figure}
+
+\textbf{MAC filter ICMP header পরীক্ষা করে না।} AP-এর অন্য eligible transmission
+থেকেও record আসতে পারে। তাই এক ping মানেই এক CSV row নয়। Printed \texttt{id}
+হলো accepted callback counter; ICMP sequence number নয়।
+
+\subsection*{Buffer-এর byteগুলো কী বোঝায়?}
+Original ESP32-তে signed 8-bit pair order হলো imaginary, তারপর real:
+\[
+[I_0,R_0,I_1,R_1,\ldots],\qquad H_k=R_k+jI_k.
+\]
+যেমন $[4,3]$ হলে complex value $3+j4$। 128 byte হলে 64 complex pair হয়;
+সব pair-কে valid active subcarrier ধরে নেওয়া যাবে না। Metadata অনুযায়ী
+mapping আলাদা হতে পারে। \texttt{first\_word\_invalid=true} হলে প্রথম চার
+byte invalid। Collector raw array ও flag রাখে; নিজে ওই byte বাদ দেয় না।
+
+Original ESP32 branch-এ \texttt{compensate\_gain=1.0}; অন্য chip-এর conditional
+gain-control branch এখানে চলে না। Callback Wi-Fi task-এ চলে; বেশি print করলে
+throughput প্রভাবিত হতে পারে। Queue-তে পাঠালে buffer callback শেষ হওয়ার আগে
+copy করতে হয়। এটি data acquisition-এর practical সীমা।
+
+\newpage
+\section{UART থেকে Python, তারপর CSV file}
+ESP32 console UART দিয়ে text পাঠায়; USB-to-serial interface computer-এ COM
+port হিসেবে দেখা যায়। Collector-এর default \texttt{COM4}, baud
+\texttt{921600}, duration \texttt{60} seconds। COM port board অনুযায়ী বদলাতে
+হবে; baud অবশ্যই flashed firmware-এর console setting-এর সঙ্গে মিলবে।
+
+\begin{figure}[ht]\centering
+\begin{tikzpicture}
+\node[box] (a) at (0,0) {\texttt{serial.Serial()}\\Port ও baud};
+\node[box] (b) at (5.7,0) {\texttt{readline()}\\Decode ও strip};
+\node[box] (c) at (11.4,0) {\texttt{CSI\_DATA} filter\\\texttt{csv.reader()}};
+\node[box] (d) at (11.4,-2.2) {25-field check\\Type ও array parsing};
+\node[box] (e) at (5.7,-2.2) {Label, trial, elapsed time\\Memory-তে rows};
+\node[box] (f) at (0,-2.2) {Recording শেষে\\\texttt{DictWriter} দিয়ে CSV};
+\draw[edge](a)--(b);\draw[edge](b)--(c);\draw[edge](c)--(d);
+\draw[edge](d)--(e);\draw[edge](e)--(f);
+\end{tikzpicture}
+\caption{বর্তমান \texttt{collect\_csi.py}-এর parsing ও file-writing flow।}
+\end{figure}
+
+\subsection*{Serial line-এর 25টি field}
+Firmware-এর original ESP32 output schema:
+\begin{quote}\small\ttfamily\raggedright
+type, id, mac, rssi, rate, sig\_mode, mcs, bandwidth, smoothing,
+not\_sounding, aggregation, stbc, fec\_coding, sgi, noise\_floor,
+ampdu\_cnt, channel, secondary\_channel, local\_timestamp, ant,
+sig\_len, rx\_format, len, first\_word, data
+\end{quote}
+\texttt{data} field-এর array quoted থাকে, যাতে তার ভেতরের comma-গুলো আলাদা
+CSV column না হয়। Header ও অন্য log line বাদ দিতে collector
+\texttt{CSI\_DATA,} prefix পরীক্ষা করে।
+
+\subsection*{Parser-এর কাজ}
+\begin{enumerate}
+\item \texttt{csv.reader()} line-কে field-এ ভাগ করে; ঠিক 25 field না হলে বাদ দেয়।
+\item \texttt{int()} দিয়ে প্রয়োজনীয় numeric metadata convert করে।
+\item \texttt{ast.literal\_eval()} দিয়ে quoted array text Python list হিসেবে পড়ে।
+\item Parse সফল হলে record রাখে; conversion error হলে ওই record বাদ দেয়।
+\end{enumerate}
+এটি format parsing; সব CSI value-এর physical validity বা array length-এর
+পূর্ণ signal-quality validation নয়।
+
+\subsection*{CSV-তে কোন তথ্য রাখা হয়?}
+Output-এর 11টি column:
+\begin{quote}\small\ttfamily\raggedright
+label, trial, elapsed\_time, packet\_id, mac, rssi, channel,
+local\_timestamp, csi\_len, first\_word, csi\_data
+\end{quote}
+\texttt{packet\_id} firmware-এর counter; \texttt{csi\_len} buffer byte length।
+\texttt{local\_timestamp} ESP32 receive-time metadata; \texttt{elapsed\_time}
+computer-এ record পড়ার সময়। Serial buffering হলে দুই সময়ের মধ্যে lag থাকতে পারে।
+\texttt{label} ও \texttt{trial} recording-এর সময় আমরা দিই; এগুলো prediction নয়।
+
+File pattern: \path{dataset/<label>/<label>_trial_<NN>.csv}। Path script-এর
+current working directory-এর relative। Rows আগে memory-তে জমে, recording
+শেষে file লেখা হয়; এটি প্রতি packet-এ disk write নয়।
+
+\newpage
+\section{অন্য তিনটি কোম্পানি: শুধু basic overview}
+এই প্রতিষ্ঠানগুলোর public description থেকে process বোঝা যায়। Exact internal
+classifier, equation ও parameter সব প্রকাশিত নয়। নিচের flow-গুলো high-level;
+আমাদের collector-এর মতো source-verified implementation নয়।
+
+\subsection*{Origin Wireless}
+Router-embedded mode-এ router stationary client, যেমন smart plug বা TV-কে
+ping করে। Response থেকে router CSI সংগ্রহ করে। CSI statistics দিয়ে প্রতি
+link-এর motion নির্ধারণ করে; একাধিক link-এর ফল combine করে occupancy
+output দেয়। Sensitivity ও hold time configurable।
+\flowthree{Router ping\\Client response}{Router-এ CSI\\Per-link statistics}{Link fusion\\Motion / occupancy}
+{\small\centering চিত্র ৬: Origin-এর router-embedded sensing flow।\par}
+\textbf{আমাদের সঙ্গে পার্থক্য:} আমাদের ESP32 ping করে ও CSI নেয়; এই Origin
+mode-এ router ping করে ও CSI নেয়। অন্য deployment mode-ও আছে।
+\source{https://www.originwirelessai.com/wifi-sensing/}{[Origin official description]}
+
+\subsection*{Cognitive Systems}
+Wi-Fi Motion network-এ CSI-based sounding ও motion processing আছে। AP-এর
+\textbf{Radar} application motion-intensity stream দেয়; \textbf{Guardian}
+configuration ও communication পরিচালনা করে। Halo API দিয়ে motion data,
+history ও events পাওয়া যায়। Stationary clients sensing-এর জন্য উপযোগী।
+\flowthree{Wi-Fi network\\CSI sounding}{Radar intensity\\Guardian management}{Halo API\\Motion data / events}
+{\small\centering চিত্র ৭: Cognitive-এর প্রকাশিত processing roles।\par}
+\textbf{আমাদের সঙ্গে পার্থক্য:} এটি managed sensing platform; public motion API
+থাকা মানে unrestricted raw CSI-to-CSV export নিশ্চিত নয়।
+\source{https://docs.cognitivesystems.com/assets/specs/api/core}{[Halo Core documentation]}
+
+\subsection*{Aerial Technologies}
+Documented 2019 Telefónica pilot-এ router agent CSI ও metadata সংগ্রহ করে
+encrypted CSI cloud-এ পাঠাত। Signal processing ও machine learning থেকে
+activity level এবং occupancy output তৈরি হতো। সেখানে multi-antenna router
+ছিল; hardware আমাদের ESP32 setup-এর মতো নয়।
+\flowthree{Router agent\\CSI ও metadata}{Encrypted CSI\\Cloud processing}{Activity level\\Occupancy output}
+{\small\centering চিত্র ৮: Aerial-এর নির্দিষ্ট 2019 pilot-এর flow।\par}
+\textbf{আমাদের সঙ্গে পার্থক্য:} ওই pilot router integration ও cloud processing
+ব্যবহার করেছে। বর্তমান public description-এ edge/cloud flexibility আছে;
+সব Aerial deployment cloud-only নয়।
+\source{https://aerial.ai/resources-blog/wifi-motion-intelligence-the-fundamentals}{[Pilot case study]},
+\source{https://aerial.ai/motion-intelligence}{[Current description]}
+
+\newpage
+\section{CSI সংগ্রহ ও CSV সংরক্ষণের জন্য কোনটি উপযোগী?}
+এখানে ভালো মানে \textbf{আমাদের existing hardware দিয়ে raw CSI পাওয়া,
+mechanism বোঝা ও CSV-তে সংরক্ষণ সহজ হওয়া}। Human-detection accuracy দিয়ে
+ranking করা হচ্ছে না; সেটি বর্তমান কাজের লক্ষ্য নয়।
+
+\begin{table}[ht]\centering\small
+\begin{tabularx}{\linewidth}{@{}L{27mm}Y Y Y@{}}
+\toprule
+Approach & CSI কোথায় / কীভাবে & Data ও source access & বর্তমান কাজের উপযোগিতা \\
+\midrule
+Espressif example & ESP32 receiver; gateway ping response-সহ eligible AP transmission। & Example source ও raw CSI callback আছে; আমাদের collector CSV লেখে। & Existing ESP32/router দিয়েই acquisition implement করা আছে। সবচেয়ে সরাসরি পথ। \\
+\addlinespace
+Origin router mode & Router client-কে ping করে; router response CSI নেয়। & Public process আছে; আমাদের জন্য raw-export ও SDK access যাচাই দরকার। & Router integration প্রয়োজন; বর্তমান ESP32 collector-এর drop-in replacement নয়। \\
+\addlinespace
+Cognitive Systems & Sensing-enabled network-এ CSI থেকে motion intensity। & Public motion API আছে; raw CSI export একই জিনিস নয়। & Sensing platform access/integration দরকার; CSV-only লক্ষ্য পূরণে অতিরিক্ত ব্যবস্থা। \\
+\addlinespace
+Aerial pilot & Router agent CSI নেয়; cloud modelling। & Pilot-এ CSI upload ছিল; আমাদের raw dataset access নিশ্চিত নয়। & Supported router/agent access দরকার; simple local collection-এর চেয়ে বড় system। \\
+\bottomrule
+\end{tabularx}
+\caption{বর্তমান acquisition কাজ অনুযায়ী তুলনা; commercial performance ranking নয়।}
+\end{table}
+
+\textbf{সিদ্ধান্ত: বর্তমান কাজের জন্য Espressif example ও Python collector রাখব।}
+কারণ raw CSI পাওয়া যাচ্ছে, example-এর flow পড়া যাচ্ছে এবং router-এ special
+CSI firmware বসানো ছাড়াই compatible reply transmission ব্যবহার করা যায়।
+Public example থাকলেও Wi-Fi driver-এর সব internal DSP প্রকাশিত নয়। অন্য
+কোম্পানির process architecture বোঝার reference; তাদের access ছাড়া exact
+algorithm reimplement বা accuracy winner দাবি করা যাবে না।
+
+\textbf{শিক্ষককে বলার মতো উত্তর:} স্যার, আমার বর্তমান লক্ষ্য CSI সংগ্রহ
+করে CSV বানানো। Espressif example gateway-তে ping করে traffic তৈরি করে,
+ESP32 received training signal থেকে CSI নেয় এবং callback serial-এ দেয়।
+আমার Python collector সেটি parse করে CSV-তে রাখে। অন্য কোম্পানিগুলো একই
+channel-information ধারণা ব্যবহার করে বড় sensing platform তৈরি করেছে।
+আমাদের বর্তমান hardware ও raw-data collection-এর জন্য Espressif-ই সবচেয়ে
+ব্যবহারযোগ্য; তাদের detection performance নিয়ে আমি এখন দাবি করছি না।
+
+\subsection*{মূল source: mechanism যাচাইয়ের জন্য}
+{\small
+\begin{enumerate}[itemsep=1pt]
+\item Local firmware: \path{esp-csi/examples/get-started/csi_recv_router/main/app_main.c}।
+\item Local collector: \path{Actual-Router/collect_csi.py}।
+\item ESP-IDF v5.5 helper: \path{examples/common_components/protocol_examples_common/wifi_connect.c};
+ping loop: \path{components/lwip/apps/ping/ping_sock.c}।
+\item \source{https://docs.espressif.com/projects/esp-idf/en/v5.5/esp32/api-guides/wifi.html\#wi-fi-channel-state-information}{ESP-IDF v5.5: CSI format, validity flag ও callback documentation}।
+\item Commercial overview-এর primary links প্রতিটি company-এর আলোচনার শেষে দেওয়া আছে।
+\end{enumerate}}
+\end{document}
