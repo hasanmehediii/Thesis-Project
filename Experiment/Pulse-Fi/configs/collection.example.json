@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "status": "proposal_not_executable_yet",
+  "hardware": {
+    "transmitter_module": "ESP32-WROOM-32",
+    "receiver_module": "ESP32-WROOM-32",
+    "idf_target": "esp32",
+    "idf_version": "v6.1",
+    "toolchain_verified": true,
+    "toolchain_verification_scope": "board_check_build_only",
+    "hardware_verified": false
+  },
+  "wifi": {
+    "topology": "transmitter_softap_receiver_sta",
+    "transport": "udp_unicast",
+    "channel": 6,
+    "bandwidth_mhz": 20,
+    "target_probe_rate_hz": 80,
+    "power_save": false,
+    "csi_ltf_candidate": "lltf_only",
+    "subcarrier_profile_verified": false,
+    "expected_transmitter_mac": null
+  },
+  "serial": {
+    "receiver_port": null,
+    "baudrate": 921600,
+    "format": "8N1",
+    "validated_on_hardware": false
+  },
+  "capture": {
+    "duration_seconds": 300,
+    "reference_available": false,
+    "label_status": "unlabeled",
+    "output_root": "data/raw",
+    "overwrite_existing": false
+  },
+  "quality_provisional": {
+    "accepted_rate_relative_tolerance": 0.1,
+    "parse_success_min_fraction": 0.999,
+    "queue_drop_max_fraction": 0.01,
+    "relative_interarrival_jitter_p95_max_ms": 5.0,
+    "max_interpolatable_gap_seconds": 0.05,
+    "gate_requires_verified_packet_profile": true
+  }
+}

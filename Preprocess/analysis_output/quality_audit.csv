@@ -1,3 +1,0 @@
-file,CSV labels,analysis condition,rows,raw bytes,first-word flagged rows,max amplitude error,max mean error,duplicate rows,MAC
-empty_room.csv,empty,Empty room,290,256,290,4.9934136804097307e-05,4.963979562688792e-05,0,FC:E8:C0:7B:F2:1C
-one_person_in_room.csv,empty,One person,301,256,301,4.9934136804097307e-05,4.928907365098212e-05,0,FC:E8:C0:7B:F2:1C

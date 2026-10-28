@@ -1,0 +1,24 @@
+# Captured data and generated artifacts stay local by default.
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/data/windows/*
+!/data/windows/.gitkeep
+/artifacts/models/*
+!/artifacts/models/.gitkeep
+/artifacts/figures/*
+!/artifacts/figures/.gitkeep
+/artifacts/reports/*
+!/artifacts/reports/.gitkeep
+
+# Local environments, credentials and build products.
+.venv/
+__pycache__/
+*.pyc
+.env
+*.local.json
+**/build/
+**/managed_components/
+**/sdkconfig
+**/sdkconfig.old
