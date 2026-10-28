@@ -1,14 +1,17 @@
 {
   "schema_version": 1,
-  "status": "proposal_not_executable_yet",
+  "status": "reference_settings_cli_capture_implemented",
+  "usage_note": "Firmware uses common/pulsefi_config.h; capture.py takes CLI flags, not this JSON.",
   "hardware": {
     "transmitter_module": "ESP32-WROOM-32",
     "receiver_module": "ESP32-WROOM-32",
     "idf_target": "esp32",
     "idf_version": "v6.1",
     "toolchain_verified": true,
-    "toolchain_verification_scope": "board_check_build_only",
-    "hardware_verified": false
+    "toolchain_verification_scope": "board_check_tx_rx_builds",
+    "hardware_verified": true,
+    "hardware_verification_scope": "one_60_second_uncontrolled_CSI_transport_bench",
+    "validation_session_id": "20261028T145921Z_7f255f25"
   },
   "wifi": {
     "topology": "transmitter_softap_receiver_sta",
@@ -25,7 +28,8 @@
     "receiver_port": null,
     "baudrate": 921600,
     "format": "8N1",
-    "validated_on_hardware": false
+    "validated_on_hardware": true,
+    "validation_scope": "60_second_RX_capture_at_921600_baud"
   },
   "capture": {
     "duration_seconds": 300,

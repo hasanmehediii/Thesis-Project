@@ -1,12 +1,12 @@
 # Windows থেকে ESP32-তে firmware upload
 
-**বর্তমান অবস্থা:** প্রথম নিজস্ব [board_check firmware](board_check/README.md) ESP-IDF v6.1 দিয়ে build হয়েছে এবং flash করা যায়। প্রথমে সেটির instructions অনুসরণ করুন। `transmitter/` ও `receiver/` এখনো খালি scaffold; নিচে TX/RX-এর commands তাদের source তৈরি হওয়ার পরে চলবে।
+**বর্তমান অবস্থা:** নিজস্ব board-check, transmitter এবং receiver firmware build হয়েছে। First live 60 s CSI acquisition bench pass; controlled heart-rate experiment এখনো বাকি। দুই-board experiment-এর জন্য [run guide](../docs/RUN_EXPERIMENT_BN.md) অনুসরণ করুন।
 
 এই guide USB connector এবং USB-to-UART bridge-সহ ESP32-WROOM-32 development board ধরে লেখা। শুধু bare WROOM module হলে আলাদা programming/power wiring লাগবে।
 
 ## ১. SDK environment মিলিয়ে নিন
 
-এই machine-এ `D:\esp\v5.5\esp-idf` এবং `D:\esp\v6.1\esp-idf` পাওয়া গেছে। এই project-এর নির্বাচিত SDK **v6.1**, যা VS Code, registered EIM এবং user-এর activated terminal-এর সঙ্গে মেলে। v5.5 ছিল প্রাথমিক planning candidate। Matching v6.1 environment-এ `idf.py --version` এবং original board-check application build সফলভাবে যাচাই হয়েছে; hardware runtime এখনো যাচাই হয়নি।
+এই project-এর নির্বাচিত SDK **v6.1**: registered EIM/user terminal এবং তিন firmware build-এর সঙ্গে মেলে। v5.5 ছিল প্রাথমিক planning candidate; এখন তার environment activate করার প্রয়োজন নেই।
 
 এই machine-এর বর্তমান PowerShell-এ `idf.py` not recognized হলে registered v6.1 activation script load করুন:
 
@@ -78,7 +78,7 @@ transmitter/                   receiver/
     transmitter_main.c             receiver_main.c
 ```
 
-এটি expected future shape; এই files এখন তৈরি আছে বলে ধরে commands চালাবেন না।
+TX/RX project files এখন এই shape-এ তৈরি আছে। Fresh configuration-এ target `esp32` বেছে নেবেন।
 
 ## ৪. TX build ও flash, source তৈরি হওয়ার পরে
 
@@ -93,8 +93,9 @@ Test-Path .\CMakeLists.txt
 idf.py set-target esp32
 idf.py build
 idf.py -p COM5 -b 115200 flash
-idf.py -p COM5 monitor
 ```
+
+Flash সফল হলে আলাদাভাবে `idf.py -p COM5 monitor` চালান। Error থাকলে monitor খুলবেন না।
 
 `set-target` প্রথম configuration-এর জন্য; এটি build/configuration পুনরায় তৈরি করতে পারে, তাই প্রতি ছোট code change-এ চালাবেন না। WROOM-32-এর target `esp32`; `esp32s3` বা `esp32c3` নয়।
 
@@ -111,8 +112,9 @@ Set-Location 'D:\Human-Detection-with-WiFi\Experiment\Pulse-Fi\esp32\receiver'
 idf.py set-target esp32
 idf.py build
 idf.py -p COM6 -b 115200 flash
-idf.py -p COM6 monitor
 ```
+
+Flash সফল হলেই নিচের monitor command চালান। Flash failure-এর পরে পুরোনো application চলতে পারে; নতুন firmware-এর baud ধরে monitor চালালে gibberish দেখা যেতে পারে।
 
 আমাদের planned CSI stream baud 921600। Firmware বাস্তবে সেই baud-এ configure করা হলে explicit monitor command:
 
@@ -142,6 +144,7 @@ Board-এ BOOT ও EN button থাকলে:
 | Port access denied/busy | অন্য monitor, Arduino Serial Monitor বা collector বন্ধ |
 | COM port নেই | Data USB cable, bridge driver, Device Manager |
 | Connecting timeout | Correct board/port, BOOT/EN sequence |
+| `Wrong boot mode (0x13)` | Normal boot হয়েছে; উপরের BOOT ধরে EN reset ও flash procedure |
 | Runtime text অস্পষ্ট | Firmware console baud বনাম monitor baud |
 | Board reset হচ্ছে | Power/cable এবং boot/reset logs |
 | Flash success কিন্তু CSI নেই | দুই firmware-এর channel/peer/network/CSI settings; upload success CSI success-এর প্রমাণ নয় |

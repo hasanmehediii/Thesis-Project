@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-এটি পর্যায়ক্রমিক কাজের পরিকল্পনা। Research/design-এর পরে প্রথম নিজস্ব board-check firmware লেখা ও build করা হয়েছে। Hardware flash/runtime পরীক্ষা এবং CSI application/collection tool এখনো বাকি।
+২৮ অক্টোবর ২০২৬: original TX/RX build ও first live 60 s acquisition bench pass। Session `20261028T145921Z_7f255f25`: 4,795 records, 79.95 Hz CSI, 80.00 Hz UDP, malformed/queue-drop delta 0। Data local `data/raw/`-এ; placement ও occupancy অজানা। Controlled experiment ও physiological validation বাকি। Guide: [RUN_EXPERIMENT_BN](RUN_EXPERIMENT_BN.md)।
 
 ## Stage 0: Architecture ও contracts — সম্পন্ন
 
@@ -9,14 +9,14 @@
 - Collection-only status ও null BPM label নির্ধারণ।
 - নিজস্ব code policy, folder responsibilities এবং example settings লেখা।
 
-## Stage 1: Original ESP32 firmware — bring-up build সম্পন্ন
+## Stage 1: Original ESP32 firmware — প্রথম acquisition bench সম্পন্ন
 
 [board_check](../esp32/board_check/README.md) application ESP-IDF v6.1 দিয়ে build হয়েছে; `.bin`, bootloader ও partition table তৈরি হয়েছে। এটি Wi-Fi/CSI চালু করে না। প্রথমে দুই board-এ flash করে serial output/MAC/reboot behavior পরীক্ষা করতে হবে। এরপর নিচের TX/RX কাজ।
 
-**Files to implement:** `esp32/transmitter/main/`, `esp32/receiver/main/`, `esp32/common/` এবং তাদের ESP-IDF build/config files। এখন এ paths-এর মধ্যে application source নেই।
+**Implemented:** `esp32/transmitter/main/`, `esp32/receiver/main/`, `esp32/common/` এবং ESP-IDF build/config files। Build-only pass-কে Wi-Fi/CSI runtime pass বলা যাবে না।
 
 1. Target `esp32`; দুই board-এর USB port, chip revision ও flash capacity শনাক্ত।
-2. SDK `v6.1` নির্ধারণ করা হয়েছে। `D:\esp\v6.1\esp-idf` ও registered toolchain দিয়ে board-check build সফল; VS Code/user terminal-ও v6.1 ব্যবহার করে। v5.5 ছিল আগের candidate। CSI build/runtime compatibility আলাদাভাবে যাচাই করতে হবে।
+2. SDK `v6.1` নির্ধারিত। Board-check ও দুই CSI firmware build এবং একটি live acquisition bench সফল। Longer runs ও controlled experiments প্রয়োজন।
 3. নিজের C code দিয়ে SoftAP TX, associated STA RX এবং timed UDP probes।
 4. Fixed 2.4 GHz channel, 20 MHz bandwidth; power saving off; configuration metadata-তে লিখতে হবে। Channel 6 একটি starting choice, paper-এর prescribed channel নয়।
 5. প্রথমে LLTF-only layout candidate। Received frame metadata ও byte layout দেখে stable mapping নির্ধারণ করতে হবে; `K=64` জোর করে বসানো যাবে না।
@@ -28,6 +28,8 @@
 ## Stage 2: Collection ও plotting — এখনকার hardware milestone
 
 **নিজস্ব modules:** serial collector, record validator, metadata writer, quality audit, plotting commands।
+
+বর্তমান implementation raw amplitude/RSSI/selected-profile timing preview দেয়। Full subcarrier heatmap, PSD, filter comparisons ও advanced motion/quality gating এখনো বাকি। Raw-byte decoding ও collection audit আছে; signal-processing/windowing stage এখনো implement হয়নি।
 
 - New session directory; existing raw file overwrite নয়।
 - `raw.csv`, `session.json`, `capture_summary.json`, malformed-lines log এবং device stats।

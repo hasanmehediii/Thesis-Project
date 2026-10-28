@@ -1,7 +1,9 @@
 # Collection
 
-Planned own-code components: serial collector, record parser/validator, session writer, device-stats reader এবং capture audit। এখন implementation নেই।
+নিজস্ব `capture.py`, `protocol.py` এবং parser/capture tests লেখা হয়েছে। Versioned RX serial -> raw CSV, exact serial log, session metadata, device counters ও timing/quality summary।
 
-Input: versioned RX serial records + [session template](../configs/session.example.json)। Output: [data contract](../docs/DATA_CONTRACT.md) অনুযায়ী নতুন raw session directory। Raw signal অপরিবর্তিত থাকবে; malformed lines-ও diagnostic log-এ থাকবে।
+CLI usage ও setup: [run guide](../docs/RUN_EXPERIMENT_BN.md)। `configs/*.json` design reference; current collector সরাসরি CLI flags নেয়, JSON file load করে না। `session.example.json` metadata checklist; measured optional geometry/clock fields `--notes` বা session metadata-তে লিখতে হবে।
 
 প্রথম milestone reference sensor ছাড়াই unlabeled collection। Fake বা inferred BPM raw label হিসেবে যোগ হবে না।
+
+Validation: `python -m unittest discover -s collection -p "test_*.py" -v`। Simulated serial tests real hardware packet delivery/CSI quality প্রমাণ করে না।

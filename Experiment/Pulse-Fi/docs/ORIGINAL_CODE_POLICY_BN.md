@@ -2,7 +2,7 @@
 
 এই project-এর প্রস্তাবিত সীমা: **নিজেদের research application নিজেরা লিখব; ESP32 hardware চালানোর জন্য official SDK ব্যবহার করব।** এটি technical recommendation; supervisor যদি কোনো আলাদা restriction দেন, সেটি অনুযায়ী scope বদলাতে হবে।
 
-এখনো transmitter/receiver firmware লেখা হয়নি। আগের architecture-এ ESP-IDF framework হিসেবে নির্বাচন করা হয়েছে; কোনো ESP-CSI example আমাদের project firmware হিসেবে নেওয়া হয়নি।
+নিজস্ব transmitter/receiver firmware এবং host collector লেখা হয়েছে। ESP-IDF framework হিসেবে ব্যবহৃত; কোনো ESP-CSI example application আমাদের project firmware হিসেবে নেওয়া হয়নি। Standard API signatures/build syntax এবং vendor libraries dependencies হিসেবে ব্যবহৃত।
 
 ## কোন অংশ আমরা লিখব?
 

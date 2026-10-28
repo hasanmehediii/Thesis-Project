@@ -1,6 +1,6 @@
-# Proposed data contract, version 1
+# Acquisition data contract, version 1
 
-Status: **design contract, not an implemented wire protocol**. Schema changes before firmware implementation are allowed but must update this file and example configs together.
+Status (2026-10-28): acquisition wire protocol/collector implemented and verified in one 60 s live transport capture. Controlled geometry, physiological validity and processed windows/ground-truth/prediction contracts remain unverified/planned.
 
 ## Session identity and clock domains
 
@@ -42,6 +42,7 @@ data/raw/<session_id>/
 | rssi_dbm, noise_floor_dbm | radio metadata, unavailable values null |
 | csi_len_bytes | exact number of signed CSI bytes |
 | first_word_invalid | boolean; invalidity retained, never hidden |
+| frame_type | 0 management, 1 control, 2 data, 3 reserved; -1 if header unavailable |
 | csi_i8_json | quoted CSV field containing a JSON list of signed integers -128..127 |
 
 `csi_i8_json`-এর length অবশ্যই `csi_len_bytes`-এর সমান। Scientific parser `eval()` ব্যবহার করবে না। Raw byte order `imaginary,real` pairs; LTF blocks-এর offset/mapping আলাদা profile file-এ সংজ্ঞায়িত হবে। Null/invalid coefficient mask রাখা হবে; zero filling করে valid signal বলা যাবে না।
@@ -52,13 +53,23 @@ data/raw/<session_id>/
 
 নিজস্ব versioned newline-delimited records থাকবে; `CSI_V1`, `STATS_V1`, `BOOT_V1` prefix দিয়ে collector আলাদা করবে। Baud হবে example config অনুযায়ী। Raw line integrity, field-count ও byte-count যাচাই হবে। Firmware-এর human-readable boot/debug text data row হবে না; diagnostic log-এ যাবে।
 
-Firmware application records-এ JSON array embedded থাকলে CSV quoting সঠিক হতে হবে। Raw capture CSV host-side writer তৈরি করবে; planned field order firmware/header ও collector মিলিয়ে freeze করতে হবে।
+Implemented CSI wire line has exactly 18 comma-separated fields:
+
+```text
+CSI_V1,boot_id,rx_callback_seq,device_time_us,rx_hw_timestamp_us,source_mac,channel,secondary_channel,bandwidth_mhz,sig_mode,mcs,stbc,rssi_dbm,noise_floor_dbm,csi_len_bytes,first_word_invalid,frame_type,csi_hex
+```
+
+`csi_hex` raw byte-এর দুই hex character করে বহন করে; `csi_len_bytes * 2` characters অবশ্যই থাকতে হবে। Host parser signed int8-এ convert করে CSV-এর `csi_i8_json` column-এ JSON list লেখে। কোনো byte বাদ দেওয়া হয় না। CSI raw payload-এ commas নেই; host-side `csv` writer JSON column-এর quoting সামলায়। BOOT/STATS records prefix-এর পরে JSON object বহন করে। Original wire bytes `serial.log`-এও থাকে।
+
+Source filter associated AP-এর BSSID ব্যবহার করে। Frame header থাকলে frame class log হয়; unavailable হলে -1। Beacon/retry capture থাকতে পারে; packet-to-CSI one-to-one linkage এই version-এ implement হয়নি।
 
 Worst-case line size বাস্তবে মাপতে হবে। 8N1 serial-এ approximate capacity `baud/10` bytes/s; 921600 baud-এ প্রায় 92,160 bytes/s। Headroom রাখতে `max_record_bytes × observed_records_per_second` তার 70%-এর নিচে initial target। Full multi-LTF dump বড় হলে binary transport বা reduced LTF profile বিবেচনা করব; silently data truncate করব না।
 
 ## device_stats.csv
 
 Boot ID ও device time-সহ cumulative counters: callbacks seen, source-rejected callbacks, eligible callbacks, enqueued records, queue-full drops, oversized rejects, records written, UDP probes received এবং reconnect count। Counter definitions mutually clear হতে হবে; source rejection এবং queue loss এক denominator-এ মেশানো যাবে না।
+
+Current stats CSV columns `host_utc,record_json`; JSON object-এ device counters থাকে। `oversized` counter-এ zero/odd length-ও অন্তর্ভুক্ত; অর্থাৎ এটি সব invalid-length rejects। Counters boot থেকে cumulative, captured interval-এর exact deltas নয়।
 
 ## ground_truth.csv, when available
 
