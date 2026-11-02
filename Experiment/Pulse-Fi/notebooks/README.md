@@ -1,5 +1,34 @@
 # Pulse-Fi notebooks
 
+## Current experiment: ten trials at 82.5 cm (2 November 2026)
+
+For new firmware 0.4.0 captures, the reusable loader also supports legacy OFDM
+LLTF data and refuses to join acquisition epochs. The saved notebooks below
+describe the original HT20 baseline. Keep new-firmware experiments in their
+separate output root and create/select their manifest explicitly; see the
+[firmware guide](../docs/FIRMWARE_0_4_0.md).
+
+Open these notebooks for the **current selected recordings**, including the repeated trials:
+
+1. [03_ten_trials_raw_analysis.ipynb](03_ten_trials_raw_analysis.ipynb): integrity checks, packet/PHY audit, slot validity, RSSI, amplitude profiles, all-trial heatmaps, timing gaps, and condition/receiver-boot comparisons.
+2. [04_ten_trials_preprocessing.ipynb](04_ten_trials_preprocessing.ipynb): gap-aware 80 Hz resampling, DC removal, Butterworth/SG stages, control comparisons, PSD/ACF candidates, gap-policy sensitivity, and normalized window exports.
+
+Both contain executed cells and saved figures/tables. You can read saved outputs without connected ESP32s or a running kernel. From the Pulse-Fi directory, regenerate both with the existing environment:
+
+```powershell
+.\.venv\Scripts\python.exe notebooks\build_trial_notebooks.py
+```
+
+This builder executes all notebook Python cells locally using the project's display adapters; no Jupyter download is needed. Interactive reruns in VS Code/Jupyter require the optional kernel packages in `requirements-notebook.txt` and the project `.venv` kernel. The notebooks contain ordinary Python/IPython cell sources.
+
+Inputs come from `data/dataset_manifest.json`, rather than a wildcard over CSV copies. Original CSVs and reference/quality metadata are checked by SHA-256 before and after execution. Derived arrays, configuration/code hashes, spectra, window manifests and findings go to `data/processed/ten_trials_offline_v1_<hash>/`; `artifacts/reports/ten_trials_20261102/latest_processing.json` identifies the latest output. Figure PNGs are also saved under `artifacts/figures/`.
+
+The 50 ms primary gap rule yields 44 ten-second, 19 twenty-second, and 8 thirty-second overlapping windows; none of the 30-second windows are seated. Manual seated BPM stays explicitly unsynchronized, and empty-link references stay missing. The strongest spectral candidates do not consistently match the manual values; this is acquisition/preprocessing progress, not validated heartbeat recovery. See [findings](../docs/TEN_TRIAL_FINDINGS_20261102.md).
+
+The earlier notebooks below use the **28 October session**, not the ten-trial dataset.
+
+## Earlier single-session notebooks
+
 1. [01_raw_csi_exploration.ipynb](01_raw_csi_exploration.ipynb): original data ও collection quality দেখা।
 2. [02_csi_preprocessing.ipynb](02_csi_preprocessing.ipynb): resampling, DC removal, Butterworth ও Savitzky–Golay-এর before/after plots, PSD, autocorrelation, edge sensitivity এবং simulated-noise illustration। ৮৯ BPM কেবল unsynchronized manual reference; validated HR prediction নয়।
 

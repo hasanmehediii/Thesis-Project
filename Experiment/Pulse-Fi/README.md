@@ -1,5 +1,19 @@
 # Pulse-Fi: নিজস্ব ESP32 CSI গবেষণা
 
+**Firmware update — 3 November 2026:** TX/RX 0.4.0 uses legacy OFDM with 11b rates
+disabled, bounded CSI recovery with per-record acquisition epochs, measurement-aware
+health checks, and robust serial framing. Both projects build; hardware upload/
+validation is pending. Follow the [paired upgrade and bench guide](docs/FIRMWARE_0_4_0.md).
+
+**Latest analysis — 2 November 2026:** Your ten selected 82.5 cm trials have been
+audited and processed in [raw analysis](notebooks/03_ten_trials_raw_analysis.ipynb)
+and [a separate preprocessing notebook](notebooks/04_ten_trials_preprocessing.ipynb).
+Both contain executed outputs. There are 47,304 CSI records and 53 common
+provisional amplitude features. Channel differences are visible, but spectral
+peaks do not consistently match the five manual BPM references; reliable HR
+recovery is not yet demonstrated. See [findings](docs/TEN_TRIAL_FINDINGS_20261102.md)
+and [regeneration instructions](notebooks/README.md).
+
 দুইটি **ESP32-WROOM-32** দিয়ে CSI সংগ্রহ, signal processing এবং পরে heart-rate estimation তৈরির প্রকল্প। Application code আমরা নিজেরা লিখব; কোনো repository, tutorial বা Pulse-Fi reproduction-এর source code কপি করব না। ESP-IDF ও সাধারণ Python library dependency হিসেবে ব্যবহার করব।
 
 **বর্তমান অবস্থা (২৯ অক্টোবর ২০২৬):** Original TX/RX firmware, collector, raw plotting এবং offline preprocessing চালু। সর্বশেষ seated 60 s session `20261028T152555Z_7fe9ef90`-এ 4,785 CSI records, 79.78 Hz observed rate, malformed record 0 এবং queue-drop delta 0। আপনার ছয়টি manual pulse reading-এর mean 89 BPM; exact reading times নেই, তাই synchronized training label তৈরি হয়নি। [Raw exploration](notebooks/01_raw_csi_exploration.ipynb) ও [preprocessing notebook](notebooks/02_csi_preprocessing.ipynb)-এ plots ও findings আছে। Preprocessing-এর numerical checks পাস করেছে; PSD/ACF এখনো exploratory diagnostics। HR model training ও accuracy validation বাকি। আগের uncontrolled bench এবং zero-CSI failed attempt আলাদা রাখা আছে।

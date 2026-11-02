@@ -1,5 +1,10 @@
 # দুই ESP32 দিয়ে প্রথম CSI experiment
 
+**৩ নভেম্বর ২০২৬: firmware 0.4.0 প্রস্তুত।** নতুন code build হয়েছে, board-এ এখনো
+upload হয়নি। দুই board একসঙ্গে update এবং quality-check bench-এর জন্য আগে
+[0.4.0 upgrade guide](FIRMWARE_0_4_0.md) অনুসরণ করুন। নিচের 0.2.1 নির্দেশনা
+আগের bring-up-এর ইতিহাস; V2 control exchange-এর সঙ্গে পুরোনো firmware মেশাবেন না।
+
 **২৮ অক্টোবর ২০২৬:** First real 60 s acquisition bench pass: 4,795 records, 79.95 Hz CSI, 80.00 Hz UDP, malformed/queue drops 0। Session `20261028T145921Z_7f255f25` local `data/raw/`-এ আছে; geometry/occupancy জানা নেই। এখন এই guide অনুসারে controlled recordings নিতে হবে।
 
 **Startup fix, firmware 0.2.1:** User-এর RX log-এ Wi-Fi protocol `11g|11n` mask reject হয়ে reboot loop দেখা গেছে। এখন shared header-এ supported `11b|11g|11n` mask আছে। TX-তেও একই পুরোনো setting ছিল, তাই **দুই board-এই 0.2.1 reflash করতে হবে**। Boot log-এর application version/`BOOT_V1`-এ `0.2.1` দেখে নিশ্চিত হবেন। Driver-supported combinations: [ESP-IDF API](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32/api-reference/network/esp_wifi.html#_CPPv421esp_wifi_set_protocol16wifi_interface_t7uint8_t)।

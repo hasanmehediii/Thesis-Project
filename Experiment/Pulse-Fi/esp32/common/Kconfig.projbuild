@@ -1,0 +1,35 @@
+menu "Pulse-Fi experiment"
+
+config PULSEFI_CHANNEL
+    int "Wi-Fi channel (set identically on TX and RX)"
+    range 1 11
+    default 6
+
+config PULSEFI_PROBE_RATE_HZ
+    int "Nominal UDP probe rate in Hz (set identically on TX and RX)"
+    range 20 200
+    default 80
+    help
+        The timer interval is integer microseconds. Default 80 Hz is 12500 us.
+        Send success does not mean that a packet was transmitted over the air.
+
+config PULSEFI_ENABLE_HT
+    bool "Allow HT (802.11n) as well as legacy OFDM"
+    default n
+    help
+        Default is 802.11g OFDM-only using a supported BG mask and disabled 11b
+        rates. This keeps a consistent 20 MHz LLTF packet layout. Enable for
+        controlled comparison with previous mixed g/n recordings.
+
+config PULSEFI_DISABLE_AMPDU
+    bool "Disable A-MPDU aggregation for periodic sensing probes"
+    default y
+
+config PULSEFI_CSI_RECOVERY
+    bool "Bounded CSI reinitialization when UDP continues but measurement CSI stops"
+    default y
+    help
+        At most three attempts per connection, at least five seconds apart.
+        Each reinitialization starts a new explicitly numbered acquisition epoch.
+
+endmenu

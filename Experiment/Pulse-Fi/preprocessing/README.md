@@ -1,5 +1,7 @@
 # Preprocessing
 
+For the current ten-trial experiment, see [04_ten_trials_preprocessing.ipynb](../notebooks/04_ten_trials_preprocessing.ipynb) and [its run instructions](../notebooks/README.md). Multi-trial orchestration is in `notebooks/trial_analysis.py`; it reuses `dsp.py`, preserves each session/segment, exports stage arrays and normalized windows, and keeps manual reference values separate from synchronized labels. Run its signal/gap checks with `python -m unittest preprocessing.test_trial_analysis -v`.
+
 বর্তমান offline pipeline: layout-aware signed-byte decode → provisional validity/constant mask → amplitude → timing segmentation ও 80 Hz linear interpolation → per-segment DC removal → Butterworth band-pass → Savitzky–Golay smoothing → edge mask → PSD/ACF diagnostics।
 
 নিজস্ব implementation [dsp.py](dsp.py)-তে; mathematical checks [test_dsp.py](test_dsp.py)-তে। [02_csi_preprocessing.ipynb](../notebooks/02_csi_preprocessing.ipynb)-এ প্রতিটি ধাপের before/after plot এবং বাংলায় findings আছে। NumPy ও Matplotlib আগের collection environment-এই আছে; processing চালাতে নতুন dependency লাগে না।

@@ -1,4 +1,6 @@
 # Captured data and generated artifacts stay local by default.
+/data/*_trial*.csv
+/data/dataset_manifest.json
 /data/raw/*
 !/data/raw/.gitkeep
 /data/processed/*

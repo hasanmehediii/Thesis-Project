@@ -1,5 +1,7 @@
 # ESP32 firmware specification
 
+Current firmware 0.4.0: [Pulse-Fi fixes, paired upgrade and bench validation](../docs/FIRMWARE_0_4_0.md).
+
 নিজস্ব board-check, [transmitter](transmitter/README.md) এবং [receiver](receiver/README.md) ESP-IDF v6.1 দিয়ে build হয়েছে। প্রথম live 60 s acquisition bench pass: 4,795 CSI records, malformed/queue drops 0। এটি transport verification; physiological validation বাকি। [Experiment run guide](../docs/RUN_EXPERIMENT_BN.md) দিয়ে controlled recordings নিন।
 
 SDK ব্যবহারের সঙ্গে নিজস্ব implementation-এর পার্থক্য: [code policy](../docs/ORIGINAL_CODE_POLICY_BN.md)। Windows-এ SDK environment, COM port, build, flash ও troubleshooting: [upload guide](UPLOAD_GUIDE_BN.md)।

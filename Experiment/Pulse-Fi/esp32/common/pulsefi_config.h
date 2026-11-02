@@ -1,14 +1,42 @@
 #pragma once
 
 /* Original lab configuration. Both projects include this same file. */
-#define PULSEFI_VERSION "0.2.1"
-/* ESP32 supports b/g/n together; the g/n-only mask is rejected at runtime. */
+#include "sdkconfig.h"
+#include "pulsefi_acquisition.h"
+
+#define PULSEFI_VERSION "0.4.0"
+/* Use supported masks, then disable 11b rates before Wi-Fi start. */
+#ifdef CONFIG_PULSEFI_ENABLE_HT
 #define PULSEFI_WIFI_PROTOCOLS (WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G | WIFI_PROTOCOL_11N)
+#define PULSEFI_PHY_POLICY "ofdm_ht_mixed"
+#else
+#define PULSEFI_WIFI_PROTOCOLS (WIFI_PROTOCOL_11B | WIFI_PROTOCOL_11G)
+#define PULSEFI_PHY_POLICY "legacy_ofdm_only"
+#endif
+#ifdef CONFIG_PULSEFI_DISABLE_AMPDU
+#define PULSEFI_AMPDU_JSON "false"
+#else
+#define PULSEFI_AMPDU_JSON "true"
+#endif
 #define PULSEFI_SSID "PulseFi-Lab"
 #define PULSEFI_PASSWORD "pulsefi-lab-32"
-#define PULSEFI_CHANNEL 6
+#define PULSEFI_CHANNEL CONFIG_PULSEFI_CHANNEL
 #define PULSEFI_UDP_PORT 5500
-#define PULSEFI_PROBE_INTERVAL_US 12500
-#define PULSEFI_HELLO "PULSEFI_HELLO_V1"
+#define PULSEFI_CONTROL_PORT 5501
+#define PULSEFI_PROBE_RATE_HZ CONFIG_PULSEFI_PROBE_RATE_HZ
+#define PULSEFI_PROBE_INTERVAL_US (1000000 / PULSEFI_PROBE_RATE_HZ)
+#define PULSEFI_PROBE_BYTES PF_PROBE_BYTES
+#define PULSEFI_HELLO "PULSEFI_HELLO_V2"
+#define PULSEFI_HELLO_INTERVAL_MS 1000
+#define PULSEFI_PEER_TIMEOUT_US 5000000
+#define PULSEFI_CSI_GAP_US 50000
+#define PULSEFI_CSI_STALL_MS 2000
+#define PULSEFI_RECOVERY_COOLDOWN_MS 5000
+#define PULSEFI_RECOVERY_LIMIT 3
 #define PULSEFI_MAX_CSI_BYTES 256
 #define PULSEFI_QUEUE_LENGTH 64
+#ifdef CONFIG_FREERTOS_UNICORE
+#define PULSEFI_APP_CORE 0
+#else
+#define PULSEFI_APP_CORE 1
+#endif
